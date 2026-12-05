@@ -10,6 +10,7 @@
     </div>
     <!-- O 'action' será preenchido via JavaScript -->
     <form id="formEditarItem" class="form-pontos" method="POST" enctype="multipart/form-data">
+      <input type="hidden" name="origem" value="<%= typeof origemItem !== 'undefined' ? origemItem : 'armario' %>">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
       <div class="campos-item">
         <div class="form-group">
@@ -94,6 +95,7 @@
           </label>
           <input type="number" id="edit_z_index" name="z_index" value="1">
         </div>
+        <%- include("editorCores") %>
       </div>
       <section class="painel-pontos" data-editor-pontos data-prefixo="edit_">
         <h4>

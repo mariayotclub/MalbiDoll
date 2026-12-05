@@ -2,6 +2,8 @@
   const $ = (id) => document.getElementById(id);
   const config = window.atdConfig;
   let atual = null;
+  let clienteAtual = null;
+  let retorno = null;
   let carregando = false;
   let tipoAtual = 'geral';
   const fotos = $('atdFotos');
@@ -24,12 +26,12 @@
     return dados;
   }
 
-  async function selecionar(id) {
+  async function selecionar(id, contextual = false) {
     if (carregando) return;
     carregando = true;
     atual = id;
     document.querySelectorAll('.atd-item').forEach((botao) => {
-      botao.classList.toggle('ativo', botao.dataset.id === String(id));
+      botao.classList.toggle('ativo', botao.dataset.id === String(contextual ? retorno : id));
     });
 
     const cabecalho = $('atdCabecalho');
@@ -38,42 +40,47 @@
     try {
       const dados = await api(`/api/atendimentos/${id}`);
       tipoAtual = dados.atendimento.tipo || 'geral';
-      $('atdAnexarLabel').hidden = tipoAtual !== 'reembolso';
+      $('atdAnexarLabel').hidden = true;
       fotos.value = '';
       $('atdFotosResumo').textContent = '';
       $('atdTexto').required = true;
-      const botao = document.querySelector(`.atd-item[data-id="${id}"]`);
+      const botao = document.querySelector(`.atd-item[data-id="${id}"]`) || clienteAtual;
+      if (!contextual) { clienteAtual = botao; retorno = id; }
+      if (!botao) throw new Error('Selecione um atendimento.');
       cabecalho.replaceChildren();
       mensagens.replaceChildren();
       detalhes.replaceChildren();
       cabecalho.append(texto('h2', botao.dataset.cliente));
 
+      const encerrado = dados.atendimento.status === 'resolvido';
       const status = texto('div', '', 'atd-status');
-      const seletor = document.createElement('select');
-      [
-        ['aberto', 'Aberto'],
-        ['em_andamento', 'Em andamento'],
-        ['aguardando_cliente', 'Aguardando cliente'],
-        ['resolvido', 'Resolvido']
-      ].forEach(([valor, rotulo]) => {
-        const opcao = texto('option', rotulo);
-        opcao.value = valor;
-        seletor.append(opcao);
-      });
-      seletor.value = dados.atendimento.status;
-      const salvar = texto('button', 'Salvar status');
+      const salvar = texto('button', encerrado ? 'Reabrir Atendimento' : 'Finalizar Atendimento');
       salvar.type = 'button';
       salvar.addEventListener('click', async () => {
+        if (!await window.confirmarAcao({ titulo: salvar.textContent + '?', mensagem: encerrado ? 'A conversa retornará aos atendimentos ativos.' : 'A conversa será movida para os atendimentos encerrados.', acao: salvar.textContent })) return;
+        salvar.disabled = true;
         try {
-          await api(`/api/atendimentos/${id}/status`, 'POST', { status: seletor.value });
-          botao.dataset.status = seletor.value;
+          await api(`/api/atendimentos/${id}/status`, 'POST', { status: encerrado ? 'aberto' : 'resolvido' });
+          const item = document.querySelector(`.atd-item[data-id="${id}"]`);
+          if (item) item.remove();
+          // Atualiza a seção de destino e os contadores renderizados pelo servidor.
+          const destino = `/admin/atendimento?aba=${encerrado ? 'ativos' : 'historico'}&atendimento_id=${id}`;
+          const resposta = await fetch(destino);
+          if (!resposta.ok) throw new Error('Atendimento atualizado. Atualize a página para consultar a lista.');
+          const pagina = new DOMParser().parseFromString(await resposta.text(), 'text/html');
+          $('atdItens').replaceChildren(...pagina.getElementById('atdItens').childNodes);
+          const menu = document.querySelector('#dashboardMenuLinks a[href="/admin/atendimento"]');
+          const novoMenu = pagina.querySelector('#dashboardMenuLinks a[href="/admin/atendimento"]');
+          if (menu && novoMenu) menu.replaceChildren(...novoMenu.childNodes);
+          document.querySelectorAll('.atd-abas a').forEach((link, i) => link.classList.toggle('selecionada', encerrado ? i === 0 : i === 1));
+          history.replaceState(null, '', destino);
           carregando = false;
           await selecionar(id);
         } catch (error) {
-          alert(error.message);
-        }
+          mensagens.append(texto('p', error.message));
+        } finally { salvar.disabled = false; }
       });
-      status.append(seletor, salvar);
+      status.append(salvar);
       cabecalho.append(status);
 
       detalhes.append(texto('h3', 'Informações do atendimento'));
@@ -82,10 +89,10 @@
       informacoes.className = 'atd-detalhes-info';
       informacoes.append(texto('strong', botao.dataset.cliente));
       informacoes.append(texto('p', `Atendimento #${id}`));
-      informacoes.append(texto('p', botao.dataset.pedido
-        ? `Pedido #${botao.dataset.pedido}`
+      informacoes.append(texto('p', dados.atendimento.pedido_numero
+        ? `Pedido #${dados.atendimento.pedido_numero}`
         : 'Nenhum pedido vinculado'));
-      informacoes.append(texto('p', `Status: ${seletor.options[seletor.selectedIndex].text}`));
+      informacoes.append(texto('p', encerrado ? 'Finalizado' : 'Ativo'));
       detalhes.append(informacoes);
 
       const configuracoes = document.createElement('div');
@@ -139,21 +146,46 @@
               item.dataset.semLimites = String(resultado.sem_limites);
               item.dataset.bloqueado = resultado.bloqueado_ate || '';
             });
-          await selecionar(id);
+          await selecionar(id, contextual);
         } catch (error) {
-          alert(error.message);
+          $('atdMensagens').append(texto('p', error.message));
         } finally {
           aplicar.disabled = false;
         }
       });
       configuracoes.append(excecao, rotulo, aplicar);
       detalhes.append(configuracoes);
+      const historico = document.createElement('section');
+      historico.className = 'atd-historico-cliente';
+      historico.append(texto('h4', 'Histórico do cliente'));
+      if (contextual && String(retorno) !== String(id)) {
+        const voltar = texto('button', 'Voltar ao atendimento selecionado');
+        voltar.type = 'button';
+        voltar.addEventListener('click', () => selecionar(retorno));
+        historico.append(voltar);
+      }
+      const anteriores = await api(`/api/admin/atendimento/${id}/historico`);
+      if (!anteriores.length) historico.append(texto('p', 'Nenhum atendimento anterior.'));
+      for (const anterior of anteriores) {
+        const item = texto('button', anterior.assunto, 'atd-item');
+        item.type = 'button';
+        item.append(texto('small', new Date(anterior.atualizado_em).toLocaleDateString('pt-BR')));
+        item.addEventListener('click', () => selecionar(anterior.id, true));
+        historico.append(item);
+      }
+      detalhes.append(historico);
 
 
       dados.mensagens.forEach((mensagem) => {
-        const minha = Number(mensagem.autor_id) === Number(config.usuario);
-        const bolha = texto('div', mensagem.mensagem, `atd-msg${minha ? ' minha' : ''}`);
-        if (minha) bolha.prepend(texto('strong', 'Malbi Doll ✓', 'malbi-oficial'));
+        const automatica = mensagem.autor_id == null;
+        const doCliente = !automatica && String(mensagem.autor_id) === String(dados.atendimento.usuario_id);
+        const bolha = texto('div', mensagem.mensagem, `atd-msg${doCliente ? '' : ' minha'}`);
+
+        if (automatica) {
+          bolha.prepend(texto('strong', 'Malbi Doll · Assistente automático', 'malbi-oficial'));
+        } else if (!doCliente) {
+          bolha.prepend(texto('strong', 'Malbi Doll ✓', 'malbi-oficial'));
+        }
         (mensagem.anexos || []).forEach((foto) => {
           const link = document.createElement('a');
           link.href = `/api/atendimentos/${atual}/anexos/${foto.id}`;
@@ -178,12 +210,74 @@
     }
   }
 
-  document.querySelectorAll('.atd-item').forEach((botao) => {
-    botao.addEventListener('click', () => selecionar(botao.dataset.id));
+  let atualizandoLista = false;
+
+  function criarItem(chat) {
+    const item = texto('button', '', 'atd-item');
+    item.type = 'button';
+    Object.assign(item.dataset, {
+      id: String(chat.id),
+      reembolso: chat.reembolso_id || '',
+      usuario: String(chat.usuario_id),
+      semLimites: String(chat.sem_limites),
+      bloqueado: chat.bloqueado_ate || '',
+      assunto: chat.assunto,
+      cliente: chat.cliente,
+      pedido: chat.pedido_numero || '',
+      status: chat.status
+    });
+    item.append(
+      texto('strong', chat.cliente),
+      texto('span', `#${chat.id} · ${chat.tipo === 'reembolso' ? 'Reembolso · ' : ''}${chat.assunto}`),
+      texto('small', chat.nao_lidas ? `${chat.nao_lidas} novas` : '')
+    );
+    item.classList.toggle('ativo', String(retorno) === String(chat.id));
+    const busca = $('atdBusca').value.toLowerCase();
+    item.hidden = !(item.textContent + ' ' + item.dataset.pedido).toLowerCase().includes(busca);
+    return item;
+  }
+
+  async function atualizarLista() {
+    if (atualizandoLista || carregando || document.hidden) return;
+    atualizandoLista = true;
+    const aba = new URLSearchParams(location.search).get('aba') === 'historico' ? 'historico' : 'ativos';
+    const endereco = location.href;
+    try {
+      const chats = await api(`/api/admin/atendimento/lista?aba=${aba}`);
+      if (carregando || endereco !== location.href || !Array.isArray(chats)) return;
+      const itens = chats.map(criarItem);
+      $('atdItens').replaceChildren(...(itens.length ? itens : [texto('p', 'Nenhum atendimento nesta aba.')]));
+      if (retorno !== null) {
+        const selecionado = itens.find(item => item.dataset.id === String(retorno));
+        if (selecionado) {
+          clienteAtual = selecionado;
+        } else {
+          atual = null;
+          retorno = null;
+          clienteAtual = null;
+          $('atdCabecalho').replaceChildren(texto('h2', 'Selecione uma conversa'));
+          $('atdMensagens').replaceChildren();
+          $('atdDetalhes').replaceChildren(texto('h3', 'Informações do cliente'), texto('p', 'Selecione uma conversa.'));
+          $('atdForm').hidden = true;
+        }
+      }
+    } catch (error) {
+      // A lista existente continua disponível se a atualização falhar.
+    } finally {
+      atualizandoLista = false;
+    }
+  }
+
+  setInterval(atualizarLista, 5000);
+  document.addEventListener('visibilitychange', atualizarLista);
+
+  $('atdItens').addEventListener('click', event => {
+    const botao = event.target.closest('.atd-item[data-id]');
+    if (botao) selecionar(botao.dataset.id);
   });
   $('atdBusca').addEventListener('input', (event) => {
     const busca = event.target.value.toLowerCase();
-    document.querySelectorAll('.atd-item').forEach((botao) => {
+    $('atdItens').querySelectorAll('.atd-item').forEach((botao) => {
       botao.hidden = !(botao.textContent + ' ' + botao.dataset.pedido).toLowerCase().includes(busca);
     });
   });
@@ -191,32 +285,19 @@
     event.preventDefault();
     if (!atual || (!$('atdTexto').value.trim() && !fotos.files.length)) return;
     try {
-      if (tipoAtual === 'reembolso') {
-        const corpo = new FormData();
-        corpo.append('mensagem', $('atdTexto').value.trim());
-        [...fotos.files].forEach((foto) => corpo.append('fotos', foto));
-        const resposta = await fetch(`/api/atendimentos/${atual}/fotos`, {
-          method: 'POST',
-          headers: { 'x-csrf-token': config.csrf },
-          body: corpo
-        });
-        const dados = await resposta.json().catch(() => ({}));
-        if (!resposta.ok) throw new Error(dados.erro || 'Falha ao enviar fotos.');
-      } else {
-        await api(`/api/atendimentos/${atual}/mensagens`, 'POST', {
-          mensagem: $('atdTexto').value
-        });
-      }
+      await api(`/api/atendimentos/${atual}/mensagens`, 'POST', {
+        mensagem: $('atdTexto').value
+      });
       fotos.value = '';
       $('atdTexto').value = '';
       await selecionar(atual);
     } catch (error) {
-      alert(error.message);
+      $('atdMensagens').append(texto('p', error.message));
     }
   });
   fotos.addEventListener('change', () => {
     if (fotos.files.length > 5 || [...fotos.files].some(f => f.size > 5 * 1024 * 1024)) {
-      alert('Selecione até 5 fotos de no máximo 5 MB.');
+      $('atdMensagens').append(texto('p', 'Selecione até 5 fotos de no máximo 5 MB.'));
       fotos.value = '';
     }
     $('atdFotosResumo').textContent = fotos.files.length ? `${fotos.files.length} foto(s)` : '';
@@ -232,6 +313,8 @@
       resumo.append(img);
     });
   });
+  const atendimentoInicial = new URLSearchParams(location.search).get('atendimento_id');
+  if (atendimentoInicial && /^\d+$/.test(atendimentoInicial) && document.querySelector(`.atd-item[data-id="${atendimentoInicial}"]`)) selecionar(atendimentoInicial);
   const reembolsoInicial = new URLSearchParams(location.search).get('reembolso_id');
   if (reembolsoInicial) {
     const item = [...document.querySelectorAll('.atd-item')]

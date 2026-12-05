@@ -9,6 +9,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const btnFecharModal = document.getElementById('btnFecharModal');
   const categoriaSelect = document.getElementById('categoria_select');
   const subcategoriaSelect = document.getElementById('subcategoria_id');
+  const tamanhoSelect = document.getElementById('tamanho_corpo_id');
+  const grupoTamanho = document.getElementById('grupo_tamanho_corpo');
 
   // ==========================================
   // ELEMENTOS DO MODAL DE EDIÇÃO
@@ -19,6 +21,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const editCategoriaSelect = document.getElementById("edit_categoria_select");
   const editSubcategoriaSelect = document.getElementById("edit_subcategoria_id");
+  const editTamanhoSelect = document.getElementById("edit_tamanho_corpo_id");
+  const editGrupoTamanho = document.getElementById("edit_grupo_tamanho_corpo");
   const editInputNome = document.getElementById("edit_nome");
   const editInputDescricao = document.getElementById("edit_descricao");
   const editInputPreco = document.getElementById("edit_preco");
@@ -47,12 +51,28 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
+  function atualizarTamanhoCorpo(categoriaId, grupo, select, tamanhoId = '') {
+    if (!grupo || !select) return;
+
+    const categoria = categoriasData.find(c => String(c.id) === String(categoriaId));
+    const ehCorpo = categoria?.nome === 'Corpo';
+
+    grupo.hidden = !ehCorpo;
+    select.disabled = !ehCorpo;
+    select.required = ehCorpo;
+    select.value = ehCorpo ? String(tamanhoId ?? '') : '';
+  }
+
+  atualizarTamanhoCorpo(categoriaSelect?.value, grupoTamanho, tamanhoSelect);
+  atualizarTamanhoCorpo(editCategoriaSelect?.value, editGrupoTamanho, editTamanhoSelect);
+
   // ==========================================
   // LÓGICA DO MODAL DE CADASTRO
   // ==========================================
   if (categoriaSelect) {
     categoriaSelect.addEventListener('change', (e) => {
       atualizarSubcategorias(e.target.value, subcategoriaSelect);
+      atualizarTamanhoCorpo(e.target.value, grupoTamanho, tamanhoSelect);
     });
   }
 
@@ -72,6 +92,9 @@ document.addEventListener('DOMContentLoaded', () => {
         }
       }
 
+      atualizarTamanhoCorpo(categoriaSelect.value, grupoTamanho, tamanhoSelect);
+      categoriaSelect.dispatchEvent(new Event('malbi:categoria-atualizada'));
+
       if (modal) modal.style.display = 'flex';
     });
   });
@@ -88,41 +111,54 @@ document.addEventListener('DOMContentLoaded', () => {
   if (editCategoriaSelect) {
     editCategoriaSelect.addEventListener("change", (e) => {
       atualizarSubcategorias(e.target.value, editSubcategoriaSelect);
+      atualizarTamanhoCorpo(e.target.value, editGrupoTamanho, editTamanhoSelect);
     });
   }
 
   // Abrir Modal de Edição e preencher dados
-  document.querySelectorAll('.btn-abrir-modal-editar').forEach(botao => {
-    botao.addEventListener("click", function () {
-      // Busca os dados nos atributos data-* do botão clicado
-      const id = this.getAttribute("data-id");
-      const nome = this.getAttribute("data-nome");
-      const preco = this.getAttribute("data-preco");
-      const descricao = this.getAttribute("data-descricao");
-      const zindex = this.getAttribute("data-zindex");
-      const catId = this.getAttribute("data-cat");
-      const subcatId = this.getAttribute("data-subcat");
+  document.addEventListener('click', function (evento) {
+    const botao = evento.target.closest('.btn-abrir-modal-editar');
+    if (!botao) return;
+    // Busca os dados nos atributos data-* do botão clicado
+    const id = botao.getAttribute("data-id");
+    const nome = botao.getAttribute("data-nome");
+    const preco = botao.getAttribute("data-preco");
+    const descricao = botao.getAttribute("data-descricao");
+    const zindex = botao.getAttribute("data-zindex");
+    const catId = botao.getAttribute("data-cat");
+    const subcatId = botao.getAttribute("data-subcat");
 
-      // Define a rota do formulário com o ID dinâmico
-      if (formEditar) {
-        formEditar.action = `/armario/item/editar/${id}`;
-      }
+    // Define a rota do formulário com o ID dinâmico
+    if (formEditar) {
+      formEditar.action = `/armario/item/editar/${id}`;
+    }
 
-      // Preenche os campos de texto
-      if (editInputNome) editInputNome.value = nome;
-      if (editInputPreco) editInputPreco.value = preco;
-      if (editInputDescricao) editInputDescricao.value = descricao;
-      if (editInputZIndex) editInputZIndex.value = zindex;
+    // Preenche os campos de texto
+    if (editInputNome) editInputNome.value = nome;
+    if (editInputPreco) editInputPreco.value = preco;
+    if (editInputDescricao) editInputDescricao.value = descricao;
+    if (editInputZIndex) editInputZIndex.value = zindex;
 
-      // Define a categoria e carrega as subcategorias corretas
-      if (editCategoriaSelect && catId) {
-        editCategoriaSelect.value = catId;
-        atualizarSubcategorias(catId, editSubcategoriaSelect, subcatId);
-      }
+    // Define a categoria e carrega as subcategorias corretas
+    if (editCategoriaSelect && catId) {
+      editCategoriaSelect.value = catId;
+      atualizarSubcategorias(catId, editSubcategoriaSelect, subcatId);
+    }
 
-      // Exibe o modal de edição
-      if (modalEditar) modalEditar.style.display = "flex";
-    });
+    atualizarTamanhoCorpo(
+      editCategoriaSelect?.value,
+      editGrupoTamanho,
+      editTamanhoSelect,
+      botao.getAttribute("data-tamanho-corpo-id")
+    );
+    editCategoriaSelect?.dispatchEvent(new Event('malbi:categoria-atualizada'));
+
+    window.dispatchEvent(new CustomEvent("malbi:editar-cores", {
+      detail: { cores: botao.dataset.cores || "[]" }
+    }));
+
+    // Exibe o modal de edição
+    if (modalEditar) modalEditar.style.display = "flex";
   });
 
   if (btnFecharModalEditar) {

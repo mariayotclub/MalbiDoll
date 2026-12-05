@@ -1,3 +1,4 @@
+import { normalizarPaletas } from "../public/scripts/paletasItem.js";
 
 import ItemModel from "../models/itemModel.js";
 import { registrarAuditoria } from "../utils/auditoria.js";
@@ -29,13 +30,8 @@ function validarPontos(valor) {
 }
 
 function validarCores(valor) {
-  let cores;
-  try { cores = JSON.parse(valor || '[]'); } catch { throw new Error('Paleta de cores inválida.'); }
-  if (!Array.isArray(cores) || cores.length > 40 ||
-    cores.some(c => typeof c !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(c))) {
-    throw new Error('Informe até 40 cores no formato #RRGGBB.');
-  }
-  return [...new Set(cores.map(c => c.toUpperCase()))];
+  try { return normalizarPaletas(JSON.parse(valor || '[]')); }
+  catch (erro) { throw new Error(`Paleta de cores inválida: ${erro.message}`); }
 }
 
 const armarioController = {
@@ -57,6 +53,7 @@ const armarioController = {
           mapaCategorias[categoria_id] = {
             id: categoria_id,
             nome: categoria_nome,
+            cores_compartilhadas: linha.cores_compartilhadas || [],
             subcategorias: []
           };
         }
@@ -72,8 +69,9 @@ const armarioController = {
       const categorias = Object.values(mapaCategorias);
       const corpoPadrao = await ItemModel.buscarCorpoPadrao();
       const tamanhosCorpo = await ItemModel.buscarTamanhosCorpo();
-      const isAdmin = req.path === "/armario";
-      const pagina = isAdmin
+      const listaAdmin = req.path === "/admin/itens";
+      const isAdmin = listaAdmin || req.path === "/armario";
+      const pagina = listaAdmin ? "admin/itens" : isAdmin
         ? "admin/armarioAdmin"
         : "user/armarioUser";
 
@@ -150,6 +148,7 @@ const armarioController = {
         imagemProcessada,
         pontos_referencia,
         cores,
+        cores_alteradas,
         tamanho_corpo_id
       } = req.body;
 
@@ -181,6 +180,7 @@ const armarioController = {
         subcategoria_id: Number.parseInt(subcategoria_id, 10),
         pontos_referencia: validarPontos(pontos_referencia),
         cores: validarCores(cores),
+        coresAlteradas: cores_alteradas === undefined ? validarCores(cores).length > 0 : cores_alteradas === "1",
         tamanho_corpo_id: await ItemModel.validarTamanhoCorpo(
           Number(subcategoria_id), tamanho_corpo_id ? Number(tamanho_corpo_id) : null
         )
@@ -193,7 +193,8 @@ const armarioController = {
         criado.id,
         `Item de personalização cadastrado: ${criado.nome} (${Number(criado.preco).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}).`
       );
-      res.redirect("/armario");
+      if (req.get("accept") === "application/json") return res.json({ sucesso: true });
+      res.redirect(req.body.origem === "itens" ? "/admin/itens" : "/armario");
     } catch (erro) {
       console.error("Erro ao adicionar item:", erro);
       res.status(400).send(erro.message);
@@ -212,6 +213,7 @@ const armarioController = {
         imagemProcessada,
         pontos_referencia,
         cores,
+        cores_alteradas,
         tamanho_corpo_id
       } = req.body;
 
@@ -235,7 +237,8 @@ const armarioController = {
         z_index: Number.parseInt(z_index, 10) || 1,
         subcategoria_id: Number.parseInt(subcategoria_id, 10),
         pontos_referencia: validarPontos(pontos_referencia),
-        cores: validarCores(cores),
+        cores: validarCores(cores === undefined ? JSON.stringify(anterior.cores || []) : cores),
+        coresAlteradas: cores_alteradas === undefined ? cores !== undefined : cores_alteradas === "1",
         tamanho_corpo_id: await ItemModel.validarTamanhoCorpo(
           Number(subcategoria_id), tamanho_corpo_id ? Number(tamanho_corpo_id) : null
         )
@@ -255,7 +258,8 @@ const armarioController = {
           ? `${atualizado.nome}: ${valor(anterior.preco)} → ${valor(atualizado.preco)}.`
           : `Item de personalização atualizado: ${atualizado.nome}.`
       );
-      res.redirect("/armario");
+      if (req.get("accept") === "application/json") return res.json({ sucesso: true });
+      res.redirect(req.body.origem === "itens" ? "/admin/itens" : "/armario");
     } catch (erro) {
       console.error("Erro ao editar item:", erro);
       res.status(400).send(erro.message);

@@ -342,8 +342,9 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     // Modal de edição: carrega SVG e pontos do item já salvo.
     if (prefixo === 'edit_') {
-      document.querySelectorAll('.btn-abrir-modal-editar').forEach(botao => {
-        botao.addEventListener('click', async () => {
+      document.addEventListener('click', async evento => {
+          const botao = evento.target.closest('.btn-abrir-modal-editar');
+          if (!botao) return;
           const atual = ++versao;
           desativarPrevia();
           const id = Number(botao.dataset.id);
@@ -371,7 +372,6 @@ document.addEventListener('DOMContentLoaded', () => {
           } catch (erro) {
             if (atual === versao) vazio.textContent = erro.message;
           }
-        });
       });
     }
     // Prévia do corpo e correspondência: somente para itens que NÃO são corpos.
@@ -611,13 +611,37 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     botaoVerificar?.addEventListener('click', verificarAncoras);
     categoriaSelect?.addEventListener('change', () => { desativarPrevia(); atualizarVisibilidade(); });
-    // O editor de edição recebe a categoria pelo script do CRUD; sincroniza após o clique.
-    if (prefixo === 'edit_') document.querySelectorAll('.btn-abrir-modal-editar').forEach(botao =>
-      botao.addEventListener('click', () => { setTimeout(atualizarVisibilidade, 0); })
-    );
+    categoriaSelect?.addEventListener('malbi:categoria-atualizada', () => {
+      desativarPrevia();
+      atualizarVisibilidade();
+    });
     atualizarVisibilidade();
     carregarCorpos();
-    form.addEventListener('submit', () => atualizarJSON());
+    form.addEventListener('submit', evento => {
+      atualizarJSON();
+      if (!pronto) {
+        evento.preventDefault();
+        vazio.hidden = false;
+        vazio.textContent = 'Aguarde o carregamento de um SVG válido.';
+      }
+    });
+    form.addEventListener('malbi:limpar-editor', () => {
+      ++versao;
+      desativarPrevia();
+      pronto = false;
+      svgFonte = '';
+      automaticos = [];
+      pontos = {};
+      selecionados.clear();
+      selecionado = null;
+      personalizado.value = '';
+      if (urlAtual) URL.revokeObjectURL(urlAtual);
+      urlAtual = null;
+      imagem.removeAttribute('src');
+      vazio.hidden = false;
+      vazio.textContent = 'Selecione um SVG para começar.';
+      redesenhar();
+    });
     redesenhar();
   });
 });

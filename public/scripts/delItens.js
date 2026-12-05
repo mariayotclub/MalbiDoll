@@ -6,17 +6,17 @@ const btnConfirmarExclusao = document.getElementById('btnConfirmarExclusao');
 const btnCancelarExclusao = document.getElementById('btnCancelarExclusao');
 
 // Ao clicar no 'X' de excluir em qualquer card
-document.querySelectorAll('.btn-deletar-item').forEach(btn => {
-  btn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    itemParaDeletarId = btn.getAttribute('data-id');
-    cardParaDeletarElemento = btn.closest('.item-card');
+document.addEventListener('click', e => {
+  const btn = e.target.closest('.btn-deletar-item');
+  if (!btn) return;
+  e.stopPropagation();
+  itemParaDeletarId = btn.getAttribute('data-id');
+  cardParaDeletarElemento = btn.closest('.item-card');
 
-    if (!itemParaDeletarId || itemParaDeletarId === 'undefined') return;
+  if (!itemParaDeletarId || itemParaDeletarId === 'undefined') return;
 
-    // Mostra o nosso próprio modal de confirmação
-    modalConfirmacao.style.display = 'flex';
-  });
+  // Mostra o nosso próprio modal de confirmação
+  modalConfirmacao.style.display = 'flex';
 });
 
 // Se o usuário clicar em Cancelar no modal
@@ -38,6 +38,7 @@ btnConfirmarExclusao.addEventListener('click', async () => {
     if (response.ok) {
       if (cardParaDeletarElemento) {
         cardParaDeletarElemento.remove();
+        document.dispatchEvent(new Event("malbi:itens-atualizados"));
       }
     } else {
       alert('Erro ao excluir o item no servidor.');

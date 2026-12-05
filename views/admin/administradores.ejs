@@ -61,7 +61,7 @@
                     <td><%= admin.bloqueado_em ? 'Bloqueado' : 'Ativo' %></td>
                     <td>
                       <% if (admin.id !== usuario.id && administradores.length > 1) { %>
-                        <form action="/admin/administradores/<%= admin.id %>/remover" method="post" onsubmit="return confirm('Remover a permissão administrativa desta conta?')">
+                        <form action="/admin/administradores/<%= admin.id %>/remover" method="post" data-confirmacao="Esta conta perderá o acesso às funções administrativas." data-confirmacao-titulo="Remover permissão?" data-confirmacao-acao="Remover permissão" data-confirmacao-perigo="true">
                           <input type="hidden" name="_csrf" value="<%= csrfToken %>">
                           <button class="dashboard-botao-secundario" type="submit">Remover permissão</button>
                         </form>

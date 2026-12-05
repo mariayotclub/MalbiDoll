@@ -27,7 +27,11 @@
         <% } %>
         <% pedido.itens.forEach(item => { %>
           <div class="checkout-linha">
-            <span><%= item.nome %></span>
+            <span><%= item.nome %>
+              <% if (Array.isArray(item.cores) && item.cores.length) { %>
+                <small class="cores-pedido"><%= item.cores.map((cor, i) => `Cor ${i + 1}: ${cor ?? "original"}`).join(' · ') %></small>
+              <% } %>
+            </span>
             <strong><%= moeda(item.preco) %></strong>
           </div>
         <% }) %>
@@ -51,14 +55,67 @@
             <p>
               <strong>Motivo:</strong> <%= solicitacao.motivo %></p>
             <% if (solicitacao.detalhes) { %><p><%= solicitacao.detalhes %></p><% } %>
+            <a class="checkout-botao" href="/pedidos/<%= encodeURIComponent(pedido.numero) %>/reembolso">Acompanhar atendimento</a>
+          <% } else if (chatReembolso) { %>
+            <a class="checkout-botao" href="/pedidos/<%= encodeURIComponent(pedido.numero) %>?abrir_atendimento=1&amp;atendimento_id=<%= chatReembolso.id %>">Acompanhar atendimento</a>
           <% } else if (['pago','aprovado'].includes(pedido.pagamento_status) && pedido.producao_status !== 'cancelado') { %>
-            <a class="checkout-botao" href="/pedidos/<%= encodeURIComponent(pedido.numero) %>/reembolso">Solicitar reembolso</a>
+            <button type="button" class="checkout-botao" id="abrirReembolso">Solicitar reembolso</button>
           <% } else { %><p>Não há solicitação de reembolso disponível para este pedido.</p><% } %>
+          <% if (chatReembolso && (!solicitacao || solicitacao.status === 'pendente')) { %>
+            <button type="button" class="checkout-botao" id="cancelarReembolso" data-chat="<%= chatReembolso.id %>" data-csrf="<%= csrfToken %>">Cancelar reembolso</button>
+            <p id="erroCancelamento" role="alert" hidden></p>
+          <% } %>
         </section>
       </section>
       <a class="checkout-botao" href="/?perfil=abrir">Voltar ao perfil</a>
     </main>
     <%- include('../../components/rodape') %>
     <%- include('../../components/chatAtendimento') %>
+    <%- include('../../components/modalConfirmacao', { tipo: 'reembolso', pedido }) %>
+    <script>
+      const cancelar = document.getElementById('cancelarReembolso');
+      cancelar?.addEventListener('click', async () => {
+        if (!await window.confirmarAtendimento('Cancelar reembolso?', 'A solicitação será cancelada e o atendimento encerrado.', 'Cancelar reembolso')) return;
+        cancelar.disabled = true;
+        const erro = document.getElementById('erroCancelamento');
+        erro.hidden = true;
+        try {
+          const resposta = await fetch(`/api/atendimentos/${cancelar.dataset.chat}/cancelar`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-csrf-token': cancelar.dataset.csrf },
+            body: '{}'
+          });
+          const dados = await resposta.json().catch(() => ({}));
+          if (!resposta.ok) throw new Error(dados.erro || 'Não foi possível cancelar o reembolso.');
+          location.replace(location.pathname);
+        } catch (error) {
+          erro.textContent = error.message;
+          erro.hidden = false;
+          cancelar.disabled = false;
+        }
+      });
+      document.addEventListener('malbi:reembolsoCancelado', (event) => {
+        if (!cancelar || String(cancelar.dataset.chat) !== String(event.detail.id)) return;
+        const secao = cancelar.closest('.checkout-reembolso');
+        const titulo = document.createElement('h2');
+        titulo.textContent = 'Reembolso';
+        const mensagem = document.createElement('p');
+        mensagem.textContent = 'Solicitação cancelada.';
+        const novo = document.createElement('button');
+        novo.type = 'button';
+        novo.className = 'checkout-botao';
+        novo.textContent = 'Solicitar reembolso';
+        novo.addEventListener('click', () => {
+          document.getElementById('modalReembolso').hidden = false;
+        });
+        secao.replaceChildren(titulo, mensagem, novo);
+      });
+      document.getElementById('abrirReembolso')?.addEventListener('click', () => {
+        document.getElementById('modalReembolso').hidden = false;
+      });
+      document.getElementById('fecharReembolso').addEventListener('click', () => {
+        document.getElementById('modalReembolso').hidden = true;
+      });
+    </script>
   </body>
 </html>

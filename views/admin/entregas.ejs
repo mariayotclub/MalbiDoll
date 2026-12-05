@@ -35,14 +35,26 @@
               <tbody>
                 <% for (const pedido of lista) { %>
                   <tr>
-                    <td><%= pedido.numero %></td>
+                    <td>
+                      <%= pedido.numero %>
+                      <% if (pedido.tipo === 'personalizada' && Array.isArray(pedido.itens) && pedido.itens.some(item => Array.isArray(item.cores) && item.cores.length)) { %>
+                        <details class="cores-entrega">
+                          <summary>Cores dos itens</summary>
+                          <% pedido.itens.filter(item => Array.isArray(item.cores) && item.cores.length).forEach(item => { %>
+                            <div><strong><%= item.nome %></strong>
+                              <%- include('../../components/coresPedido', { cores: item.cores }) %>
+                            </div>
+                          <% }); %>
+                        </details>
+                      <% } %>
+                    </td>
                     <td><%= pedido.cliente_nome %></td>
                     <td><%= pedido.tipo === 'np' ? 'Boneca NP' : 'Personalizada' %></td>
                     <td><%= pedido.enviado_em ? new Date(pedido.enviado_em).toLocaleString('pt-BR') : 'Não informado' %></td>
                     <td><%= aba === 'historico' ? 'Entregue' : 'Enviado' %></td>
                     <% if (aba === 'andamento') { %>
                       <td>
-                        <form method="post" action="/admin/entregas/<%= pedido.id %>/entregue" onsubmit="return confirm('Confirmar entrega deste pedido?')">
+                        <form method="post" action="/admin/entregas/<%= pedido.id %>/entregue" data-confirmacao="Este pedido será registrado como entregue." data-confirmacao-titulo="Confirmar entrega?" data-confirmacao-acao="Marcar entregue">
                           <input type="hidden" name="_csrf" value="<%= csrfToken %>">
                           <button type="submit" class="pedido-acao">Marcar entregue</button>
                         </form>

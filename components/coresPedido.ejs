@@ -1,0 +1,15 @@
+<% if (Array.isArray(cores) && cores.length) { %>
+  <span class="cores-pedido-registro">
+    <% cores.forEach((cor, i) => { const valida = typeof cor === 'string' && /^#[0-9a-f]{6}$/i.test(cor); %>
+      <span class="cores-pedido-opcao">
+        <span>Cor <%= i + 1 %>:</span>
+        <% if (valida) { %>
+          <span class="cores-pedido-amostra" style="background-color: <%= cor %>" aria-hidden="true"></span>
+          <span><%= cor.toUpperCase() %></span>
+        <% } else { %>
+          <span>original</span>
+        <% } %>
+      </span>
+    <% }); %>
+  </span>
+<% } %>

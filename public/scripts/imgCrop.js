@@ -23,7 +23,29 @@ function configurarCropper(inputId, previewId, containerId, tipo) {
 
     if (!input || !preview || !container) return;
 
+    let versao = 0;
+    function limpar() {
+        ++versao;
+        const anterior = tipo === "cadastro" ? cropperCadastro : cropperEdicao;
+        if (anterior) anterior.destroy();
+        if (tipo === "cadastro") cropperCadastro = null;
+        else cropperEdicao = null;
+        preview.onload = null;
+        preview.removeAttribute("src");
+        container.style.display = "none";
+    }
+    input.closest("form").addEventListener("malbi:limpar-editor", limpar);
+    if (tipo === "edicao") {
+        document.addEventListener("click", evento => {
+            if (evento.target.closest(".btn-abrir-modal-editar")) {
+                limpar();
+                document.getElementById("edit_imagemProcessada").value = "";
+            }
+        });
+    }
     input.addEventListener("change", evento => {
+        limpar();
+        const atual = versao;
         const arquivo = evento.target.files?.[0];
 
         if (!arquivo) return;
@@ -38,6 +60,7 @@ function configurarCropper(inputId, previewId, containerId, tipo) {
         const reader = new FileReader();
 
         reader.onload = () => {
+            if (atual !== versao) return;
             const cropperAnterior = tipo === "cadastro"
                 ? cropperCadastro
                 : cropperEdicao;
@@ -47,6 +70,7 @@ function configurarCropper(inputId, previewId, containerId, tipo) {
             }
 
             preview.onload = () => {
+                if (atual !== versao) return;
                 container.style.display = "block";
 
                 const novoCropper = new Cropper(
@@ -93,9 +117,14 @@ function configurarEnvio(formId, inputId, tipo) {
             ? cropperCadastro
             : cropperEdicao;
 
-        if (!cropper) return;
-
-        evento.preventDefault();
+        inputProcessado.value = "";
+        const arquivo = formulario.querySelector("input[type=file]").files[0];
+        if (!arquivo) return;
+        if (!cropper) {
+            evento.preventDefault();
+            alert("Aguarde o carregamento da miniatura.");
+            return;
+        }
 
         const canvas = cropper.getCroppedCanvas({
             width: 268,
@@ -103,14 +132,14 @@ function configurarEnvio(formId, inputId, tipo) {
         });
 
         if (!canvas) {
+            evento.preventDefault();
             alert("Não foi possível gerar a miniatura.");
             return;
         }
 
         inputProcessado.value = canvas.toDataURL("image/png");
 
-        // O SVG original permanece no input file.
-        HTMLFormElement.prototype.submit.call(formulario);
+        // O envio normal preserva os demais listeners do editor.
     });
 }
 

@@ -1,7 +1,9 @@
+import pool from '../config/database.js';
 import { Router } from 'express';
 import multer from 'multer';
 import path from 'node:path';
 import Loja from '../models/lojaModel.js';
+import armarioController from '../controllers/armarioController.js';
 import { csrf, exigirLogin, exigirAdmin } from '../middlewares/acesso.js';
 import { registrarAuditoria } from '../utils/auditoria.js';
 
@@ -89,7 +91,28 @@ function dados(req) {
     throw new Error('Preencha nome, descrição e preço válidos.');
   }
 
+  const caracteristicas = {};
+  for (const campo of ['cor_pele', 'cor_cabelo', 'cor_olhos', 'genero', 'tipo']) {
+    const valor = String(req.body[campo] || '').trim();
+    if (valor.length > 80) throw new Error('Característica muito longa.');
+    caracteristicas[campo] = valor || null;
+  }
+  for (const campo of ['tamanho', 'estoque']) {
+    const bruto = String(req.body[campo] ?? '').trim();
+    const valor = bruto === '' ? null : Number(bruto);
+    if (valor !== null && (!Number.isFinite(valor) || (campo === 'tamanho'
+      ? valor <= 0 || valor > 9999.99
+      : !Number.isInteger(valor) || valor < 0 || valor > 2147483647))) {
+      throw new Error('Tamanho ou estoque inválido.');
+    }
+    caracteristicas[campo] = valor;
+  }
+  const pcd = req.body.pcd;
+  if (pcd && !['sim', 'nao'].includes(pcd)) throw new Error('Opção PCD inválida.');
+  caracteristicas.pcd = pcd ? pcd === 'sim' : null;
+
   return {
+    ...caracteristicas,
     nome,
     descricao,
     preco,
@@ -493,18 +516,8 @@ router.post('/admin/administradores/:id/remover', csrf, async (req, res, next) =
 });
 
 // Pagamentos de demonstração: os valores não representam dinheiro recebido.
-router.get('/admin/devolucoes', exigirAdmin, async (req, res, next) => {
-  try {
-    const pool = (await import('../config/database.js')).default;
-    const { rows: solicitacoes } = await pool.query(`
-      SELECT s.*, p.numero, p.cliente_nome, p.cliente_email, p.total,
-           p.tipo, p.producao_status
-      FROM solicitacoes_reembolso s
-      JOIN pedidos p ON p.id=s.pedido_id
-      ORDER BY CASE WHEN s.status='pendente' THEN 0 ELSE 1 END,
-           s.criado_em DESC`);
-    res.render('admin/devolucoes', { solicitacoes, moeda });
-  } catch (erro) { next(erro); }
+router.get('/admin/devolucoes', exigirAdmin, (req, res) => {
+  res.redirect('/admin/pagamentos?aba=reembolsos');
 });
 
 router.get('/admin/pagamentos', async (req, res, next) => {
@@ -584,7 +597,7 @@ router.post('/admin/pagamentos/reembolsos/:id/decisao', exigirAdmin, csrf, async
       await cliente.query(`INSERT INTO pagamento_historico (pedido_id,status_anterior,status_novo,valor,administrador_id,observacao) VALUES ($1,$2,'reembolsado',$3,$4,'Solicitação de cliente aprovada')`, [rows[0].pedido_id, rows[0].pagamento_status, rows[0].total, req.usuario.id]);
     }
     await cliente.query('COMMIT');
-    res.redirect('/admin/devolucoes');
+    res.redirect('/admin/pagamentos?aba=reembolsos');
   } catch (erro) { await cliente.query('ROLLBACK'); next(erro); } finally { cliente.release(); }
 });
 
@@ -728,6 +741,7 @@ router.get('/admin/bonecas', async (req, res) => {
   try {
     render(res, 'admin/bonecas', {
       bonecas: await Loja.listar(false),
+      caracteristicas: (await pool.query("SELECT campo, valor FROM boneca_caracteristicas ORDER BY valor")).rows,
       mensagem: req.query.msg || ''
     });
   } catch (falha) {
@@ -797,13 +811,7 @@ router.post('/admin/bonecas/:id/excluir', async (req, res) => {
   }
 });
 
-router.get('/admin/itens', async (req, res) => {
-  try {
-    render(res, 'admin/itens', { itens: await Loja.itens() });
-  } catch (falha) {
-    erro(res, falha);
-  }
-});
+router.get('/admin/itens', armarioController.exibirArmario);
 
 router.get('/admin/armario', (req, res) => res.redirect('/armario'));
 

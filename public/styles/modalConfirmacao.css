@@ -168,3 +168,18 @@
 #modalConfirmarEnvio .confirmacao-caixa {
   margin: auto;
 }
+
+#modalReembolso:not([hidden]) {
+  display: flex;
+  z-index: 10000;
+}
+
+#modalReembolso .confirmacao-salvar {
+  text-decoration: none;
+  text-align: center;
+}
+
+#modalConfirmarAtendimento:not([hidden]) {
+  display: flex;
+  z-index: 10000;
+}

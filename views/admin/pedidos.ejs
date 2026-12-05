@@ -76,6 +76,7 @@
                         <span>
                           <strong><%= item.nome %></strong>
                           <small>Quantidade: <%= item.quantidade || 1 %></small>
+                          <%- include('../../components/coresPedido', { cores: item.cores }) %>
                         </span>
                         <span><%= moeda(item.preco) %></span>
                       </div>

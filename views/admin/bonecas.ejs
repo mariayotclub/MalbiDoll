@@ -47,6 +47,7 @@
               Imagem PNG, JPG, WEBP ou GIF (até 3 MB)
               <input type="file" name="imagem" accept="image/png,image/jpeg,image/webp,image/gif" required>
             </label>
+            <%- include('../../components/caracteristicasBoneca', { produto: {} }) %>
             <label class="check">
               <input type="checkbox" name="ativo" checked>
               Visível na loja
@@ -107,6 +108,7 @@
                     Trocar imagem (opcional)
                     <input name="imagem" type="file" accept="image/png,image/jpeg,image/webp,image/gif">
                   </label>
+                  <%- include('../../components/caracteristicasBoneca', { produto: b }) %>
                   <label class="check">
                     <input type="checkbox" name="ativo" <%= b.ativo ? 'checked' : '' %>
                     > Visível na loja
@@ -116,7 +118,7 @@
                   </button>
                 </form>
               </details>
-              <form action="/admin/bonecas/<%= b.id %>/excluir" method="post" onsubmit="return confirm('Excluir esta boneca e todas as avaliações?')">
+              <form action="/admin/bonecas/<%= b.id %>/excluir" method="post" data-confirmacao="Esta boneca e todas as suas avaliações serão excluídas permanentemente." data-confirmacao-titulo="Excluir boneca?" data-confirmacao-acao="Excluir boneca" data-confirmacao-perigo="true">
             <input type="hidden" name="_csrf" value="<%= csrfToken %>">
                 <button class="botao-texto" type="submit">
                   Excluir
@@ -130,5 +132,6 @@
     </main>
     </div>
     <%- include('../../components/carrinho') %>
+  <script src="/scripts/caracteristicasBoneca.js" defer></script>
   </body>
 </html>

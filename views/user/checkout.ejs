@@ -25,7 +25,11 @@
               <h2>Itens do pedido</h2>
               <% itens.forEach(item => { %>
                 <div class="checkout-linha">
-                  <span><%= item.nome %></span>
+                  <span><%= item.nome %>
+                    <% if (Array.isArray(item.cores) && item.cores.length) { %>
+                      <small class="cores-pedido"><%= item.cores.map((cor, i) => `Cor ${i + 1}: ${cor ?? "original"}`).join(' · ') %></small>
+                    <% } %>
+                  </span>
                   <strong><%= moeda(item.preco) %></strong>
                 </div>
               <% }) %>

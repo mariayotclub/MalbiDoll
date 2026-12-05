@@ -1,88 +1,79 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
   <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>
-      Itens cadastrados | Malbi Doll
-    </title>
+    <title>Itens de personalização | Malbi Doll</title>
     <%- include('../../components/lojaHead') %>
     <link rel="stylesheet" href="/styles/dashboardNavegacao.css">
+    <link rel="stylesheet" href="/styles/editorItem.css">
+    <link rel="stylesheet" href="/styles/itensAdmin.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.js" defer></script>
+    <script src="/scripts/modalItem.js" defer></script>
+    <script type="module" src="/scripts/editorPontos.js"></script>
+    <script type="module" src="/scripts/editorCores.js"></script>
+    <script src="/scripts/imgCrop.js" defer></script>
+    <script src="/scripts/delItens.js" defer></script>
+    <script src="/scripts/itens.js" defer></script>
   </head>
   <body>
     <%- include('../../components/cabecalho') %>
+    <div id="categoriasData" data-categorias="<%= JSON.stringify(categorias) %>" hidden></div>
+    <script>
+      window.categoriasData = JSON.parse(document.getElementById('categoriasData').dataset.categorias);
+    </script>
     <div class="dashboard-layout">
       <%- include('../../components/dashboardMenu', { paginaAtual: '/admin/itens' }) %>
       <main class="dashboard-conteudo dashboard-pagina loja-main secao-loja">
-      <span class="etiqueta">
-        ADMINISTRAÇÃO
-      </span>
-      <h1>
-        Itens do armário
-      </h1>
-      <p>
-        Lista dos itens existentes no PostgreSQL. Para cadastrar, editar ou excluir, utilize o armário administrativo.
-      </p>
-      <a href="/admin/armario" class="botao-verde">
-        Abrir CRUD de itens →
-      </a>
-      <div class="tabela-scroll">
-        <table class="tabela-itens">
-          <thead>
-            <tr>
-              <th>
-                ID
-              </th>
-              <th>
-                Nome
-              </th>
-              <th>
-                Categoria
-              </th>
-              <th>
-                Subcategoria
-              </th>
-              <th>
-                Preço
-              </th>
-              <th>
-                Camada
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            <% itens.forEach(i => { %>
-            <tr>
-              <td>
-                <%= i.id %>
-              </td>
-              <td>
-                <%= i.nome %>
-              </td>
-              <td>
-                <%= i.categoria %>
-              </td>
-              <td>
-                <%= i.subcategoria %>
-              </td>
-              <td>
-                <%= moeda(i.preco) %>
-              </td>
-              <td>
-                <%= i.z_index %>
-              </td>
-            </tr>
-            <% }) %>
-          </tbody>
-        </table>
-        <% if (!itens.length) { %>
-        <p>
-          Sem itens cadastrados.
-        </p>
-        <% } %>
-      </div>
-    </main>
+        <h1>Itens de personalização</h1>
+        <div class="itens-filtros">
+          <label>Pesquisar
+            <input id="pesquisaItens" type="search" placeholder="Nome do item">
+          </label>
+          <label>Categoria
+            <select id="filtroCategoria">
+              <option value="">Todas</option>
+              <% categorias.forEach(cat => { %>
+                <option value="<%= cat.id %>"><%= cat.nome %></option>
+              <% }) %>
+            </select>
+          </label>
+          <label>Subcategoria
+            <select id="filtroSubcategoria"><option value="">Todas</option></select>
+          </label>
+          <button type="button" class="botao-verde btn-abrir-modal" id="adicionarItem">Adicionar item</button>
+        </div>
+        <p id="statusItens" role="status"></p>
+        <div id="listaItens" class="itens-grade">
+          <% itens.forEach(item => { %>
+            <article class="item-card item-admin" data-nome="<%= item.nome %>" data-cat="<%= item.categoria_id %>" data-subcat="<%= item.subcategoria_id %>">
+              <div class="item-admin-imagem">
+                <% if (item.miniatura) { %>
+                  <img src="<%= item.miniatura %>" alt="<%= item.nome %>" loading="lazy">
+                <% } else { %>
+                  <span>Sem miniatura</span>
+                <% } %>
+              </div>
+              <h2><%= item.nome %></h2>
+              <small><%= item.categoria_nome %> · <%= item.subcategoria_nome %></small>
+              <strong><%= Number(item.preco).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) %></strong>
+              <small>Camada: <%= item.z_index %></small>
+              <div class="item-admin-acoes">
+                <button type="button" class="botao-verde btn-abrir-modal-editar"
+                  data-id="<%= item.id %>" data-nome="<%= item.nome %>"
+                  data-preco="<%= Number(item.preco).toFixed(2) %>" data-descricao="<%= item.descricao || '' %>"
+                  data-zindex="<%= item.z_index %>" data-cat="<%= item.categoria_id %>"
+                  data-subcat="<%= item.subcategoria_id %>" data-cores="<%= JSON.stringify(item.cores || []) %>" data-tamanho-corpo-id="<%= item.tamanho_corpo_id ?? '' %>">Editar</button>
+                <button type="button" class="btn-deletar-item item-admin-excluir" data-id="<%= item.id %>">Excluir</button>
+              </div>
+            </article>
+          <% }) %>
+        </div>
+        <p id="itensVazio" hidden>Nenhum item encontrado.</p>
+      </main>
     </div>
+    <%- include('../../components/modalCadastro', { origemItem: 'itens' }) %>
+    <%- include('../../components/modalEdicao', { origemItem: 'itens' }) %>
+    <%- include('../../components/modalConfirmacao') %>
     <%- include('../../components/carrinho') %>
   </body>
 </html>

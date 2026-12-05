@@ -80,7 +80,7 @@
                     </form><% } else if(d.status==='pendente'){ %><form method="post" action="/admin/denuncias/<%= d.id %>/decisao">
                         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
                         <button name="decisao" value="arquivada">Arquivar</button>
-                        <button name="decisao" value="removida" onclick="return confirm('Remover esta avaliação?')">Remover avaliação</button>
+                        <button name="decisao" value="removida" data-confirmacao="Esta avaliação será removida da plataforma." data-confirmacao-titulo="Remover avaliação?" data-confirmacao-acao="Remover avaliação" data-confirmacao-perigo="true">Remover avaliação</button>
                   </form><% } %></td>
               </tr><% }) %><% if(!denuncias.length){ %><tr>
                   <td colspan="7"><%= aba==='arquivadas' ? 'Nenhuma denúncia arquivada.' : 'Nenhuma denúncia pendente.' %></td>

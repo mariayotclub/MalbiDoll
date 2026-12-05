@@ -93,7 +93,7 @@
             <button type="button" class="aval-fechar aval-cancelar">Cancelar</button>
             <button type="submit"><%= a.resposta_admin?'Salvar alterações':'Publicar resposta' %></button>
           </div>
-        </form><% if(a.resposta_admin){ %><form method="post" action="/admin/avaliacoes/<%= a.id %>/remover-resposta" onsubmit="return confirm('Excluir a resposta publicada?')">
+        </form><% if(a.resposta_admin){ %><form method="post" action="/admin/avaliacoes/<%= a.id %>/remover-resposta" data-confirmacao="A resposta publicada nesta avaliação será excluída." data-confirmacao-titulo="Excluir resposta?" data-confirmacao-acao="Excluir resposta" data-confirmacao-perigo="true">
             <input type="hidden" name="_csrf" value="<%= csrfToken %>">
             <button type="submit" class="aval-excluir">Excluir resposta</button>
     </form><% } %></dialog><% }) %><script>document.querySelectorAll('.aval-abrir').forEach(b=>b.addEventListener('click',()=>document.getElementById('aval-'+b.dataset.id).showModal()));document.querySelectorAll('.aval-fechar').forEach(b=>b.addEventListener('click',()=>b.closest('dialog').close()));document.querySelectorAll('.aval-modal').forEach(d=>d.addEventListener('click',e=>{if(e.target===d)d.close()}));</script></body>

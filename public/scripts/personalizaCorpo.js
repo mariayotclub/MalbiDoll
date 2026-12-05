@@ -1,3 +1,4 @@
+import { normalizarPaletas, coresIniciais, coresParaPedido, aplicarCores } from './paletasItem.js';
 import { associarPontos, buscarPontos, categoriaDeformavel, deformarRoupa } from './deformacaoSVG.js';
 
 // O corpo só entra no pedido depois que seu SVG for carregado com sucesso.
@@ -7,6 +8,125 @@ let requisicaoCorpo = 0;
 let corpoAtual = null;
 const requisicoesItens = new Map();
 const roupasSelecionadas = new Map();
+// Memória por item, inclusive após removê-lo. Um reload recria este Map.
+const coresPorItem = new Map();
+let pecaAtiva = null;
+let grupoAtivo = null;
+let ultimaSelecao = 0;
+const painelCores = document.getElementById('coresArmario');
+const seletorPeca = document.getElementById('pecaCores');
+const gruposCores = document.getElementById('gruposCores');
+const opcoesCores = document.getElementById('opcoesCores');
+
+function lerPaletas(card, svg) {
+  try {
+    const paletas = normalizarPaletas(JSON.parse(card?.dataset.cores || '[]'));
+    return paletas.slice(0, Math.max(0, svg.querySelectorAll('path').length - 1));
+  } catch { return []; }
+}
+
+function registrosSelecionados() {
+  return [corpoAtual, ...roupasSelecionadas.values()].filter(Boolean);
+}
+
+function atualizarCardsSelecionados() {
+  const selecionados = new Set(registrosSelecionados().map(registro => registro.item.card));
+  document.querySelectorAll('.item-card').forEach(card => {
+    const selecionado = selecionados.has(card);
+    card.classList.toggle('item-selecionado', selecionado);
+    const botao = card.querySelector('.btn-remover-armario');
+    if (botao) botao.hidden = !selecionado || card.dataset.categoria === 'Corpo';
+  });
+}
+
+function registrosColoriveis() {
+  return registrosSelecionados().filter(registro => registro.paletas.length);
+}
+
+function atualizarPainelCores(preferido = pecaAtiva) {
+  const registros = registrosColoriveis();
+  if (!painelCores) return;
+
+  const anterior = pecaAtiva;
+  pecaAtiva = registros.includes(preferido) ? preferido : null;
+  if (anterior !== pecaAtiva) grupoAtivo = null;
+
+  painelCores.hidden = !pecaAtiva;
+  seletorPeca.replaceChildren();
+  gruposCores.replaceChildren();
+  opcoesCores.replaceChildren();
+  opcoesCores.hidden = true;
+  if (!pecaAtiva) return;
+
+  for (const registro of registros) {
+    const opcao = document.createElement('option');
+    opcao.value = String(registro.item.id);
+    opcao.textContent = registro.item.nome || `Item ${registro.item.id}`;
+    opcao.selected = registro === pecaAtiva;
+    seletorPeca.append(opcao);
+  }
+  seletorPeca.hidden = registros.length < 2;
+
+  const registro = pecaAtiva;
+  registro.paletas.forEach((paleta, i) => {
+    const botao = document.createElement('button');
+    botao.type = 'button';
+    botao.className = 'cores-armario-numero';
+    botao.textContent = i + 1;
+    botao.setAttribute('aria-label', `Cor ${i + 1}`);
+    botao.setAttribute('aria-controls', 'opcoesCores');
+    botao.setAttribute('aria-expanded', String(grupoAtivo === i));
+    botao.addEventListener('click', () => {
+      if (pecaAtiva !== registro) return;
+      grupoAtivo = grupoAtivo === i ? null : i;
+      atualizarPainelCores();
+      gruposCores.children[i]?.focus();
+    });
+    gruposCores.append(botao);
+
+    if (grupoAtivo !== i) return;
+    opcoesCores.hidden = false;
+    opcoesCores.setAttribute('aria-label', `Opções da Cor ${i + 1}`);
+    paleta.forEach((cor, j) => {
+      const amostra = document.createElement('button');
+      amostra.type = 'button';
+      amostra.className = 'cores-armario-amostra';
+      amostra.style.backgroundColor = cor;
+      amostra.title = cor;
+      amostra.setAttribute('aria-label', `Cor ${i + 1}: ${cor}`);
+      amostra.setAttribute('aria-pressed', String(registro.selecao[i] === cor));
+      amostra.addEventListener('click', () => {
+        if (pecaAtiva !== registro) return;
+        registro.selecao[i] = cor;
+        coresPorItem.set(chaveCores(registro.item), [...registro.selecao]);
+        const svg = registro.svg || registro.elemento.querySelector('svg');
+        aplicarCores(svg, registro.selecao);
+        atualizarPainelCores();
+        opcoesCores.children[j]?.focus();
+      });
+      opcoesCores.append(amostra);
+    });
+  });
+}
+
+seletorPeca?.addEventListener('change', () => {
+  atualizarPainelCores(registrosColoriveis().find(r => String(r.item.id) === seletorPeca.value));
+});
+
+function chaveCores(item) {
+  return item.categoria === 'Corpo' || item.card?.dataset.categoria === 'Corpo'
+    ? 'corpo:compartilhado'
+    : `item:${item.id}`;
+}
+
+function configurarPaletas(item, svg) {
+  const paletas = lerPaletas(item.card, svg);
+  const anteriores = coresPorItem.get(chaveCores(item));
+  const selecao = anteriores
+    ? paletas.map((paleta, i) => paleta.includes(anteriores[i]) ? anteriores[i] : null)
+    : coresIniciais(paletas);
+  return { paletas, selecao };
+}
 
 function chaveItem(categoria, subcategoria) {
   return JSON.stringify([categoria, subcategoria]);
@@ -26,6 +146,7 @@ function atualizarRoupa(registro) {
   const { elemento, item } = registro;
   const svg = criarSvg(item.imagem);
   configurarSvg(svg);
+  aplicarCores(svg, registro.selecao);
   elemento.replaceChildren(svg);
   delete elemento.dataset.deformacao;
   if (!corpoAtual || !categoriaDeformavel(item.categoria)) return;
@@ -87,18 +208,8 @@ function criarSvg(conteudo) {
   return document.importNode(svg, true);
 }
 
-function trocarCorpo(item) {
+function trocarCorpo(item, ativarPainel = true) {
   const novoCorpo = criarSvg(item.imagem);
-
-  const paths = novoCorpo.querySelectorAll("path");
-
-  if (paths.length >= 2) {
-    paths[1].style.setProperty(
-      "fill",
-      "#DFDFDF",
-      "important"
-    );
-  }
 
   novoCorpo.id = "svgBase";
   configurarSvg(novoCorpo);
@@ -111,13 +222,17 @@ function trocarCorpo(item) {
     container.insertBefore(novoCorpo, camadaItens);
   }
 
-  corpoAtual = { svg: novoCorpo, pontos: item.pontos || {} };
+  const cores = configurarPaletas(item, novoCorpo);
+  corpoAtual = { svg: novoCorpo, pontos: item.pontos || {}, item, ...cores };
+  aplicarCores(novoCorpo, corpoAtual.selecao);
   for (const registro of roupasSelecionadas.values()) atualizarRoupa(registro);
 
   boneca.Corpo = {
     [item.subcategoria]: item.id
   };
 
+  atualizarCardsSelecionados();
+  atualizarPainelCores(ativarPainel ? corpoAtual : pecaAtiva);
   console.log("Boneca atual:", boneca);
 }
 
@@ -137,7 +252,8 @@ async function carregarCorpoPadrao() {
     const imagem = await resposta.text();
     // Não substitui um corpo escolhido durante o carregamento.
     if (versao !== requisicaoCorpo) return;
-    trocarCorpo({ id: corpoPadrao.id, subcategoria: corpoPadrao.subcategoria, imagem, pontos });
+    const card = document.querySelector(`.item-card[data-id="${Number(corpoPadrao.id)}"]`);
+    trocarCorpo({ id: Number(corpoPadrao.id), nome: card?.dataset.nome, card, categoria: "Corpo", subcategoria: corpoPadrao.subcategoria, imagem, pontos }, ultimaSelecao === 0);
   } catch (erro) {
     console.error("Erro ao carregar corpo padrão:", erro);
   }
@@ -145,21 +261,16 @@ async function carregarCorpoPadrao() {
 
 carregarCorpoPadrao();
 
-function selecionarItem(item) {
+function selecionarItem(item, ativarPainel = true) {
   const { id, categoria, subcategoria, imagem, z_index } = item;
 
   if (categoria === "Corpo") {
-    trocarCorpo(item);
+    trocarCorpo(item, ativarPainel);
     return;
   }
 
   if (!boneca[categoria]) {
     boneca[categoria] = {};
-  }
-
-  if (boneca[categoria][subcategoria] === id) {
-    removerItem(categoria, subcategoria);
-    return;
   }
 
   const svg = criarSvg(imagem);
@@ -190,19 +301,24 @@ function selecionarItem(item) {
   }
 
   const chave = chaveItem(categoria, subcategoria);
-  if (categoriaDeformavel(categoria)) {
-    const registro = { elemento: novoItem, item };
-    roupasSelecionadas.set(chave, registro);
-    atualizarRoupa(registro);
-  }
+  const registro = { elemento: novoItem, item, ...configurarPaletas(item, svg) };
+  roupasSelecionadas.set(chave, registro);
+  atualizarRoupa(registro);
+  atualizarPainelCores(ativarPainel ? registro : pecaAtiva);
 
   boneca[categoria][subcategoria] = id;
+  atualizarCardsSelecionados();
 
   console.log("Boneca atual:", boneca);
 }
 
-function removerItem(categoria, subcategoria) {
-  roupasSelecionadas.delete(chaveItem(categoria, subcategoria));
+function removerItem(categoria, subcategoria, id) {
+  if (categoria === 'Corpo') return;
+  const chave = chaveItem(categoria, subcategoria);
+  const registro = roupasSelecionadas.get(chave);
+  if (!registro || registro.item.id !== id) return;
+  roupasSelecionadas.delete(chave);
+  atualizarPainelCores();
   const item = [...camadaItens.children].find(
     elemento =>
       elemento.dataset.categoria === categoria &&
@@ -221,23 +337,50 @@ function removerItem(categoria, subcategoria) {
     }
   }
 
+  atualizarCardsSelecionados();
   console.log("Boneca atual:", boneca);
 }
 
 document.querySelectorAll(".item-card").forEach(card => {
+  const id = Number(card.dataset.id);
+  const categoria = card.dataset.categoria;
+  const subcategoria = card.dataset.subcategoria;
+  const chave = chaveItem(categoria, subcategoria);
+  const botaoRemover = card.querySelector('.btn-remover-armario');
+
+  botaoRemover?.addEventListener('click', evento => {
+    evento.stopPropagation();
+    removerItem(categoria, subcategoria, id);
+    card.focus();
+  });
+
+  card.addEventListener('keydown', evento => {
+    if (evento.target !== card || !['Enter', ' '].includes(evento.key)) return;
+    evento.preventDefault();
+    card.click();
+  });
+
   card.addEventListener("click", async evento => {
     if (evento.target.closest(
-      ".btn-deletar-item, .btn-editar-item"
+      ".btn-deletar-item, .btn-editar-item, .btn-remover-armario"
     )) {
       return;
     }
-    try {
-      const id = Number(card.dataset.id);
+    // A última escolha controla o painel, independentemente da ordem das respostas.
+    const selecaoPainel = ++ultimaSelecao;
+    const versao = categoria === 'Corpo'
+      ? ++requisicaoCorpo
+      : (requisicoesItens.get(chave) || 0) + 1;
+    if (categoria !== 'Corpo') requisicoesItens.set(chave, versao);
 
-      const categoria = card.dataset.categoria;
-      const chave = chaveItem(categoria, card.dataset.subcategoria);
-      const versao = categoria === "Corpo" ? ++requisicaoCorpo : (requisicoesItens.get(chave) || 0) + 1;
-      requisicoesItens.set(chave, versao);
+    const equipado = categoria === 'Corpo' ? corpoAtual : roupasSelecionadas.get(chave);
+    if (equipado?.item.id === id) {
+      atualizarPainelCores(equipado);
+      return;
+    }
+
+    atualizarPainelCores(null);
+    try {
       const [resposta, pontos] = await Promise.all([
         fetch(`/api/itens/${id}/svg`),
         categoria === 'Corpo' || categoriaDeformavel(categoria) ? carregarPontosSeguro(id) : Promise.resolve({})
@@ -251,12 +394,14 @@ document.querySelectorAll(".item-card").forEach(card => {
 
       selecionarItem({
         id,
+        card,
+        nome: card.dataset.nome,
         categoria: card.dataset.categoria,
         subcategoria: card.dataset.subcategoria,
         imagem,
         pontos,
         z_index: Number(card.dataset.zindex)
-      });
+      }, selecaoPainel === ultimaSelecao);
     } catch (erro) {
       console.error("Erro ao selecionar item:", erro);
     }
@@ -309,7 +454,10 @@ if (finalizarPersonalizacao) {
           "Content-Type": "application/json",
           "X-CSRF-Token": document.querySelector('meta[name="csrf-token"]')?.content || ""
         },
-        body: JSON.stringify({ itens })
+        body: JSON.stringify({
+          itens,
+          cores: Object.fromEntries(registrosSelecionados().map(r => [r.item.id, coresParaPedido(r.selecao)]))
+        })
       });
 
       if (resposta.redirected) {

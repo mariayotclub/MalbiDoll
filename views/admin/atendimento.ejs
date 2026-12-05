@@ -13,7 +13,7 @@
       <h1>Atendimento</h1>
       <nav class="atd-abas">
         <a class="<%= aba==='ativos'?'selecionada':'' %>" href="/admin/atendimento">Atendimentos ativos</a>
-        <a class="<%= aba==='historico'?'selecionada':'' %>" href="/admin/atendimento?aba=historico">Histórico</a>
+        <a class="<%= aba==='historico'?'selecionada':'' %>" href="/admin/atendimento?aba=historico">Atendimentos encerrados</a>
       </nav>
       <div class="atd-layout">
         <section class="atd-lista">
@@ -22,7 +22,7 @@
           <div id="atdItens"><% atendimentos.forEach(a=>{ %><button type="button" class="atd-item" data-id="<%= a.id %>" data-reembolso="<%= a.reembolso_id || '' %>" data-usuario="<%= a.usuario_id %>" data-sem-limites="<%= a.sem_limites %>" data-bloqueado="<%= a.bloqueado_ate ? new Date(a.bloqueado_ate).toISOString() : '' %>" data-assunto="<%= a.assunto %>" data-cliente="<%= a.cliente %>" data-pedido="<%= a.pedido_numero||'' %>" data-status="<%= a.status %>">
                 <strong><%= a.cliente %></strong>
                 <span>#<%= a.id %> · <%= a.tipo === "reembolso" ? "Reembolso · " : "" %><%= a.assunto %></span>
-                <small><%= a.status.replaceAll('_',' ') %> <%= a.nao_lidas?'· '+a.nao_lidas+' novas':'' %></small>
+                <small><%= a.nao_lidas ? a.nao_lidas+' novas' : '' %></small>
             </button><% }) %><% if(!atendimentos.length){ %><p>Nenhum atendimento nesta aba.</p><% } %></div>
         </section>
         <section class="atd-conversa">

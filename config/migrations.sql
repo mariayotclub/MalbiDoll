@@ -285,3 +285,67 @@ CREATE TABLE IF NOT EXISTS atendimento_anexos (
   criado_em TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_atendimento_anexos_mensagem ON atendimento_anexos(mensagem_id);
+
+ALTER TABLE atendimento_mensagens ALTER COLUMN autor_id DROP NOT NULL;
+ALTER TABLE solicitacoes_reembolso ALTER COLUMN detalhes TYPE VARCHAR(3000);
+
+
+ALTER TABLE atendimentos ADD COLUMN IF NOT EXISTS oculto_cliente BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE atendimento_anexos ADD COLUMN IF NOT EXISTS conteudo BYTEA;
+ALTER TABLE solicitacoes_reembolso DROP CONSTRAINT IF EXISTS solicitacoes_reembolso_status_check;
+ALTER TABLE solicitacoes_reembolso ADD CONSTRAINT solicitacoes_reembolso_status_check
+  CHECK (status IN ('pendente', 'aprovado', 'recusado', 'cancelado'));
+
+
+-- Características do catálogo de bonecas prontas
+ALTER TABLE bonecas_np
+  ADD COLUMN IF NOT EXISTS cor_pele VARCHAR(80),
+  ADD COLUMN IF NOT EXISTS cor_cabelo VARCHAR(80),
+  ADD COLUMN IF NOT EXISTS cor_olhos VARCHAR(80),
+  ADD COLUMN IF NOT EXISTS tamanho NUMERIC(6,2) CHECK (tamanho > 0),
+  ADD COLUMN IF NOT EXISTS genero VARCHAR(80),
+  ADD COLUMN IF NOT EXISTS tipo VARCHAR(80),
+  ADD COLUMN IF NOT EXISTS pcd BOOLEAN,
+  ADD COLUMN IF NOT EXISTS estoque INTEGER CHECK (estoque >= 0);
+
+BEGIN;
+CREATE TABLE IF NOT EXISTS boneca_caracteristicas (
+ campo text NOT NULL CHECK (campo IN ('cor_pele','cor_cabelo','cor_olhos','genero','tipo','tamanho')),
+ chave text NOT NULL,
+ valor text NOT NULL,
+ PRIMARY KEY (campo,chave)
+);
+CREATE OR REPLACE FUNCTION normalizar_caracteristica_boneca(v text) RETURNS text LANGUAGE sql IMMUTABLE STRICT AS $$
+ SELECT translate(lower(btrim(regexp_replace(v, '[[:space:]]+', ' ', 'g'))), 'áàâãäéèêëíìîïóòôõöúùûüçñ', 'aaaaaeeeeiiiiooooouuuucn');
+$$;
+CREATE OR REPLACE FUNCTION reutilizar_caracteristica_boneca(c text, v text) RETURNS text LANGUAGE plpgsql AS $$
+DECLARE k text; resultado text;
+BEGIN
+ IF v IS NULL OR btrim(v) = '' THEN RETURN NULL; END IF;
+ v := btrim(regexp_replace(v, '[[:space:]]+', ' ', 'g'));
+ k := normalizar_caracteristica_boneca(v);
+ INSERT INTO boneca_caracteristicas(campo,chave,valor) VALUES(c,k,v)
+ ON CONFLICT(campo,chave) DO UPDATE SET valor = boneca_caracteristicas.valor
+ RETURNING valor INTO resultado;
+ RETURN resultado;
+END;
+$$;
+CREATE OR REPLACE FUNCTION padronizar_boneca_np() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ NEW.cor_pele := reutilizar_caracteristica_boneca('cor_pele',NEW.cor_pele);
+ NEW.cor_cabelo := reutilizar_caracteristica_boneca('cor_cabelo',NEW.cor_cabelo);
+ NEW.cor_olhos := reutilizar_caracteristica_boneca('cor_olhos',NEW.cor_olhos);
+ NEW.genero := reutilizar_caracteristica_boneca('genero',NEW.genero);
+ NEW.tipo := reutilizar_caracteristica_boneca('tipo',NEW.tipo);
+ PERFORM reutilizar_caracteristica_boneca('tamanho',NEW.tamanho::text);
+ RETURN NEW;
+END;
+$$;
+DROP TRIGGER IF EXISTS padronizar_boneca_np ON bonecas_np;
+CREATE TRIGGER padronizar_boneca_np BEFORE INSERT OR UPDATE OF cor_pele,cor_cabelo,cor_olhos,genero,tipo,tamanho ON bonecas_np FOR EACH ROW EXECUTE FUNCTION padronizar_boneca_np();
+DO $$ DECLARE b record; BEGIN
+ FOR b IN SELECT id FROM bonecas_np ORDER BY id LOOP
+ UPDATE bonecas_np SET cor_pele=cor_pele WHERE id=b.id;
+ END LOOP;
+END $$;
+COMMIT;

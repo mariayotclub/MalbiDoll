@@ -337,3 +337,14 @@ body.tema-escuro .atd-checkbox input,
   object-fit: contain;
   border-radius: 8px;
 }
+
+.atd-historico-cliente {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 16px;
+}
+.atd-historico-cliente .atd-item {
+  width: 100%;
+  text-align: left;
+}

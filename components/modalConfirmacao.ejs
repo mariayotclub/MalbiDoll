@@ -103,6 +103,40 @@
     </form>
   </section>
 </div>
+<% } else if (typeof tipo !== 'undefined' && tipo === 'atendimento') { %>
+  <div id="modalConfirmarAtendimento" class="confirmacao-fundo" hidden>
+    <section class="confirmacao-caixa" role="dialog" aria-modal="true" aria-labelledby="tituloConfirmarAtendimento" aria-describedby="descricaoConfirmarAtendimento">
+      <div class="confirmacao-icone" aria-hidden="true"><i data-lucide="trash-2"></i></div>
+      <h2 id="tituloConfirmarAtendimento">Excluir atendimento?</h2>
+      <p id="descricaoConfirmarAtendimento"></p>
+      <div class="confirmacao-acoes">
+        <button type="button" class="confirmacao-cancelar" id="voltarConfirmarAtendimento">Voltar</button>
+        <button type="button" class="confirmacao-excluir" id="aceitarConfirmarAtendimento">Excluir</button>
+      </div>
+    </section>
+  </div>
+<% } else if (typeof tipo !== 'undefined' && tipo === 'reembolso') { %>
+  <div id="modalReembolso" class="confirmacao-fundo" hidden>
+    <section class="confirmacao-caixa" role="dialog" aria-modal="true" aria-labelledby="tituloReembolso">
+      <h2 id="tituloReembolso">Solicitar reembolso?</h2>
+      <p>Você será direcionado ao atendimento para continuar a solicitação.</p>
+      <div class="confirmacao-acoes">
+        <button type="button" class="confirmacao-cancelar" id="fecharReembolso">Voltar</button>
+        <a class="confirmacao-salvar" href="/pedidos/<%= encodeURIComponent(pedido.numero) %>/reembolso">Continuar</a>
+      </div>
+    </section>
+  </div>
+<% } else if (typeof tipo !== 'undefined' && tipo === 'acao') { %>
+  <dialog id="modalConfirmacaoAcao" class="confirmacao-dialog" aria-labelledby="tituloConfirmacaoAcao">
+    <section class="confirmacao-caixa">
+      <h2 id="tituloConfirmacaoAcao">Confirmar ação?</h2>
+      <p id="descricaoConfirmacaoAcao"></p>
+      <div class="confirmacao-acoes">
+        <button type="button" id="cancelarConfirmacaoAcao" class="confirmacao-cancelar">Cancelar</button>
+        <button type="button" id="aceitarConfirmacaoAcao" class="confirmacao-salvar">Confirmar</button>
+      </div>
+    </section>
+  </dialog>
 <% } else { %>
 <div id="modalConfirmacao" class="modal-overlay confirmacao-fundo"
 style="display: none;" role="dialog" aria-modal="true"

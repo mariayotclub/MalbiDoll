@@ -128,7 +128,7 @@
                       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
                       <button type="submit">Definir como padrão</button>
                   </form><% } %>
-                  <form method="post" action="/perfil/enderecos/<%= endereco.id %>/excluir" onsubmit="return confirm('Excluir este endereço?')">
+                  <form method="post" action="/perfil/enderecos/<%= endereco.id %>/excluir" data-confirmacao="Este endereço será removido do seu perfil. Deseja continuar?" data-confirmacao-titulo="Excluir endereço?" data-confirmacao-acao="Excluir endereço" data-confirmacao-perigo="true">
                     <input type="hidden" name="_csrf" value="<%= csrfToken %>">
                     <button type="submit">Excluir</button>
                   </form>

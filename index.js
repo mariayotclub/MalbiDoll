@@ -52,7 +52,7 @@ app.use(async (req, res, next) => {
             pool.query("SELECT COUNT(*)::int AS total FROM denuncias_avaliacoes WHERE status = 'pendente'"),
             pool.query("SELECT COUNT(*)::int AS total FROM solicitacoes_reembolso WHERE status = 'pendente'"),
             pool.query("SELECT COUNT(*)::int AS total FROM avaliacoes_np WHERE resposta_admin IS NULL"),
-            pool.query("SELECT COUNT(*)::int AS total FROM atendimentos WHERE status = 'aberto'")
+            pool.query("SELECT COUNT(*)::int AS total FROM atendimentos WHERE status = 'aberto' AND etapa = 'humano'")
         ]);
         res.locals.contadoresAdmin = {
             ...resultado.rows[0],

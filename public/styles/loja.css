@@ -1303,3 +1303,62 @@ html[data-tema="escuro"] .dashboard-botao-secundario {
     font-size: .57rem;
   }
 }
+
+/* Catálogo de bonecas prontas */
+.catalogo-layout {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 32px;
+  align-items: start;
+}
+.catalogo-filtros h2 { font-size: 22px; margin: 0 0 12px; }
+.catalogo-filtros details { padding: 14px 0; border-bottom: 1px solid var(--rosa-terroso); }
+.catalogo-filtros summary { cursor: pointer; font-weight: 800; }
+.catalogo-filtros label { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 14px; }
+.catalogo-filtros input[type="checkbox"] { accent-color: var(--verde); }
+.catalogo-filtros input[type="number"] { width: 100%; min-width: 0; }
+.catalogo-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.catalogo-barra input[type="search"] { flex: 1 1 220px; min-width: 0; }
+.catalogo-barra label { display: flex; align-items: center; gap: 8px; }
+.catalogo-barra input, .catalogo-barra select, .catalogo-filtros input[type="number"], .caracteristicas-boneca select, #abrirFiltros {
+  padding: 9px 12px;
+  border: 1px solid var(--rosa-terroso);
+  border-radius: 8px;
+  background: var(--creme);
+  color: var(--texto);
+  font: inherit;
+}
+.catalogo-resultados .grade-bonecas { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 12px; gap: 20px; }
+.catalogo-resultados .card-np { border: 0; border-radius: 8px; box-shadow: none; background: transparent; }
+.catalogo-resultados .foto-card { aspect-ratio: 3 / 4; overflow: hidden; border-radius: 8px; }
+.catalogo-resultados .card-np-info { padding: 10px 0; }
+.catalogo-resultados .card-np h3 { font-size: 18px; }
+.catalogo-resultados [hidden] { display: none !important; }
+#abrirFiltros { display: none; }
+.caracteristicas-boneca { min-width: 0; border: 1px solid var(--rosa-terroso); border-radius: 8px; padding: 12px; }
+.caracteristicas-boneca select { width: 100%; }
+@media (max-width: 760px) {
+  .catalogo-layout { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .catalogo-filtros { display: none; }
+  .catalogo-filtros.catalogo-filtros-abertos { display: block; }
+  #abrirFiltros { display: inline-block; }
+  .catalogo-resultados .grade-bonecas { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+}
+
+/* Largura integral exclusiva da página de bonecas prontas */
+.loja-main.catalogo-main {
+  width: 100%;
+  max-width: none;
+  margin-inline: 0;
+  padding-inline: clamp(18px, 3vw, 64px);
+}
+
+.catalogo-main .catalogo-resultados {
+  min-width: 0;
+}
+
+@media (min-width: 1200px) {
+  .catalogo-main .catalogo-resultados .grade-bonecas {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}

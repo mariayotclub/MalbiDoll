@@ -16,6 +16,12 @@
         <button type="button" id="chatFechar" aria-label="Fechar">×</button>
       </div>
     </header>
+    <% if (usuario) { %>
+      <nav class="malbi-chat-abas" aria-label="Conversas">
+        <button type="button" id="chatAbaAtendimento">Atendimento</button>
+        <button type="button" id="chatAbaHistorico">Histórico</button>
+      </nav>
+    <% } %>
     <div class="malbi-chat-conteudo" id="chatConteudo">
     </div>
     <form id="chatFormulario" class="malbi-chat-enviar" hidden>
@@ -29,4 +35,5 @@
     </form>
   </section>
 </div>
+<%- include('./modalConfirmacao', { tipo: 'atendimento' }) %>
 <script src="/scripts/atendimento.js" defer></script>

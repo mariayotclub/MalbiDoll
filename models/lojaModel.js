@@ -2,6 +2,7 @@ import pool from '../config/database.js';
 
 const resumo = `
   SELECT b.id, b.nome, b.descricao, b.preco, b.ativo, b.criado_em,
+     b.cor_pele, b.cor_cabelo, b.cor_olhos, b.tamanho, b.genero, b.tipo, b.pcd, b.estoque,
      COUNT(a.id)::int AS total_avaliacoes,
      COALESCE(ROUND(AVG(a.estrelas)::numeric, 1), 0)::float AS media
   FROM bonecas_np b
@@ -111,21 +112,22 @@ const LojaModel = {
     }
   },
 
-  async criar({ nome, descricao, preco, imagem, ativo }) {
+  async criar({ nome, descricao, preco, imagem, ativo, cor_pele, cor_cabelo, cor_olhos, tamanho, genero, tipo, pcd, estoque }) {
     const { rows } = await pool.query(`
-    INSERT INTO bonecas_np (nome, descricao, preco, imagem, ativo)
-    VALUES ($1, $2, $3, $4, $5)
+    INSERT INTO bonecas_np (nome, descricao, preco, imagem, ativo, cor_pele, cor_cabelo, cor_olhos, tamanho, genero, tipo, pcd, estoque)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
     RETURNING id
-  `, [nome, descricao, preco, imagem, ativo]);
+  `, [nome, descricao, preco, imagem, ativo, cor_pele, cor_cabelo, cor_olhos, tamanho, genero, tipo, pcd, estoque]);
     return rows[0];
   },
 
-  async editar(id, { nome, descricao, preco, imagem, ativo }) {
+  async editar(id, { nome, descricao, preco, imagem, ativo, cor_pele, cor_cabelo, cor_olhos, tamanho, genero, tipo, pcd, estoque }) {
     const { rowCount } = await pool.query(`
     UPDATE bonecas_np
-    SET nome = $1, descricao = $2, preco = $3, imagem = COALESCE($4, imagem), ativo = $5
-    WHERE id = $6
-  `, [nome, descricao, preco, imagem, ativo, id]);
+    SET nome = $1, descricao = $2, preco = $3, imagem = COALESCE($4, imagem), ativo = $5,
+      cor_pele = $6, cor_cabelo = $7, cor_olhos = $8, tamanho = $9, genero = $10, tipo = $11, pcd = $12, estoque = $13
+    WHERE id = $14
+  `, [nome, descricao, preco, imagem, ativo, cor_pele, cor_cabelo, cor_olhos, tamanho, genero, tipo, pcd, estoque, id]);
     return rowCount;
   },
 

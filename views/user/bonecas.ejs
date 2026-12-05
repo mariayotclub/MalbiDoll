@@ -5,34 +5,52 @@
       Bonecas prontas | Malbi Doll
     </title>
     <%- include('../../components/lojaHead') %>
+    <script src="/scripts/catalogoBonecas.js" defer></script>
   </head>
   <body>
     <%- include('../../components/cabecalho') %>
-    <main class="loja-main secao-loja">
-      <a href="/" class="link-verde">
-        ← Voltar para Home
-      </a>
-      <div class="secao-titulo">
-        <div>
-          <span class="etiqueta">
-            COLEÇÃO MALBI DOLL
-          </span>
-          <h1>
-            Bonecas prontinhas para amar
-          </h1>
-          <p>
-            Escolha sua favorita e conheça todos os detalhes.
-          </p>
-        </div>
-      </div>
-      <div class="grade-bonecas">
-        <% if (!bonecas.length) { %>
-        <p class="estado-vazio">
-          Ainda não temos bonecas disponíveis. Volte em breve!
-        </p>
-        <% } %>
+    <main class="loja-main secao-loja catalogo-main">
+      <h1>Bonecas prontas</h1>
+      <div class="catalogo-layout">
+        <aside class="catalogo-filtros" id="catalogoFiltros">
+          <h2>Filtros</h2>
+          <button type="button" id="limparFiltros" class="botao-texto">Limpar filtros</button>
+          <% for (const [campo, titulo] of Object.entries({tipo: 'Tipo de boneca', genero: 'Gênero', cor_pele: 'Cor da pele', cor_cabelo: 'Cor do cabelo', cor_olhos: 'Cor dos olhos', pcd: 'PCD', disponibilidade: 'Disponibilidade'})) { %>
+            <% const opcoes = [...new Set(bonecas.map(b => campo === 'pcd' ? (b.pcd === null ? '' : b.pcd ? 'Sim' : 'Não') : campo === 'disponibilidade' ? (b.estoque === null ? '' : b.estoque > 0 ? 'Em estoque' : 'Esgotada') : b[campo]).filter(Boolean))].sort(); %>
+            <details open>
+              <summary><%= titulo %></summary>
+              <% for (const valor of opcoes) { %>
+                <label><input type="checkbox" data-filtro="<%= campo %>" value="<%= valor %>"> <%= valor %></label>
+              <% } %>
+            </details>
+          <% } %>
+          <% for (const [campo, titulo] of [['preco', 'Preço (R$)'], ['tamanho', 'Tamanho (cm)']]) { %>
+            <details open>
+              <summary><%= titulo %></summary>
+              <label>Mínimo <input type="number" min="0" step="0.01" id="<%= campo %>Min"></label>
+              <label>Máximo <input type="number" min="0" step="0.01" id="<%= campo %>Max"></label>
+            </details>
+          <% } %>
+        </aside>
+        <section class="catalogo-resultados">
+          <div class="catalogo-barra">
+            <input type="search" id="buscaBonecas" placeholder="Pesquisar bonecas..." aria-label="Pesquisar bonecas">
+            <button type="button" id="abrirFiltros" aria-controls="catalogoFiltros" aria-expanded="false">Filtros</button>
+            <label>Ordenar por
+              <select id="ordenarBonecas">
+                <option value="relevancia">Relevância</option>
+                <option value="recentes">Mais recentes</option>
+                <option value="menor">Menor preço</option>
+                <option value="maior">Maior preço</option>
+                <option value="nome">Nome</option>
+              </select>
+            </label>
+          </div>
+          <p id="contagemBonecas" aria-live="polite"></p>
+          <p id="catalogoVazio" hidden>Nenhuma boneca encontrada.</p>
+          <div class="grade-bonecas" id="gradeCatalogo">
         <% bonecas.forEach(boneca => { %>
-        <a class="card-np" href="/bonecas/<%= boneca.id %>">
+        <a class="card-np" data-produto="<%= JSON.stringify({nome: boneca.nome, descricao: boneca.descricao, preco: boneca.preco, tamanho: boneca.tamanho, tipo: boneca.tipo, genero: boneca.genero, cor_pele: boneca.cor_pele, cor_cabelo: boneca.cor_cabelo, cor_olhos: boneca.cor_olhos, pcd: boneca.pcd === null ? '' : boneca.pcd ? 'Sim' : 'Não', disponibilidade: boneca.estoque === null ? '' : boneca.estoque > 0 ? 'Em estoque' : 'Esgotada', criado_em: boneca.criado_em}) %>" href="/bonecas/<%= boneca.id %>">
           <div class="foto-card">
             <img src="/bonecas/<%= boneca.id %>/imagem" alt="<%= boneca.nome %>" loading="lazy">
           </div>
@@ -55,6 +73,8 @@
           </div>
         </a>
         <% }) %>
+          </div>
+        </section>
       </div>
     </main>
     <%- include('../../components/carrinho') %>

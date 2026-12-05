@@ -1,0 +1,28 @@
+<fieldset class="caracteristicas-boneca">
+  <legend>Características da boneca</legend>
+  <% for (const [campo, titulo] of Object.entries({cor_pele: 'Cor da pele', cor_cabelo: 'Cor do cabelo', cor_olhos: 'Cor dos olhos', genero: 'Gênero', tipo: 'Tipo de boneca', tamanho: 'Tamanho (cm)'})) { %>
+    <div data-caracteristica>
+      <label><%= titulo %>
+        <select data-opcoes>
+          <option value="">Não informado</option>
+openssl rand -hex 32          <% for (const opcao of caracteristicas.filter(c => c.campo === campo)) { %>
+            <option value="<%= opcao.valor %>" <%= String(produto[campo] ?? '') === opcao.valor ? 'selected' : '' %>><%= opcao.valor %></option>
+          <% } %>
+        </select>
+      </label>
+      <button type="button" class="botao-texto" data-nova>+ Nova Característica</button>
+      <input data-valor name="<%= campo %>" value="<%= produto[campo] ?? '' %>" hidden style="display:none" <%- campo === 'tamanho' ? 'type="number" min="0.01" max="9999.99" step="0.01"' : 'type="text" maxlength="80"' %>>
+      <button type="button" class="botao-texto" data-cancelar hidden>Cancelar</button>
+    </div>
+  <% } %>
+  <label>PCD
+    <select name="pcd">
+      <option value="">Não informado</option>
+      <option value="sim" <%= produto.pcd === true ? 'selected' : '' %>>Sim</option>
+      <option value="nao" <%= produto.pcd === false ? 'selected' : '' %>>Não</option>
+    </select>
+  </label>
+  <label>Quantidade disponível
+    <input name="estoque" type="number" min="0" max="2147483647" step="1" value="<%= produto.estoque ?? '' %>">
+  </label>
+</fieldset>

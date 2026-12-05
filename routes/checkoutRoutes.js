@@ -1,3 +1,4 @@
+import { normalizarPaletas, coresIniciais, coresParaPedido, validarSelecao } from "../public/scripts/paletasItem.js";
 import { Router } from "express";
 import crypto from "node:crypto";
 import pool from "../config/database.js";
@@ -12,9 +13,12 @@ const moeda = valor => Number(valor).toLocaleString("pt-BR", {
   currency: "BRL"
 });
 
-async function buscarItens(ids) {
+async function buscarItens(ids, cores = {}) {
   const resultado = await pool.query(
-    "SELECT id, nome, preco, miniatura FROM itens WHERE id = ANY($1::int[]) ORDER BY id",
+    `SELECT i.id, i.nome, i.preco, i.miniatura,
+      CASE WHEN c.nome = 'Corpo' THEN COALESCE(c.cores_compartilhadas, '[]'::jsonb) ELSE i.cores END AS cores
+      FROM itens i JOIN subcategoria s ON s.id = i.subcategoria_id
+      JOIN categoria c ON c.id = s.categoria_id WHERE i.id = ANY($1::int[]) ORDER BY i.id`,
     [ids]
   );
   return resultado.rows.map(item => ({
@@ -22,7 +26,10 @@ async function buscarItens(ids) {
     nome: item.nome,
     preco: Number(item.preco),
     imagem: item.miniatura || null,
-    quantidade: 1
+    quantidade: 1,
+    cores: Object.hasOwn(cores, item.id)
+      ? coresParaPedido(validarSelecao(normalizarPaletas(item.cores || []), cores[item.id]))
+      : coresParaPedido(coresIniciais(normalizarPaletas(item.cores || [])))
   }));
 }
 
@@ -35,12 +42,26 @@ router.post("/checkout/preparar", exigirLogin, async (req, res, next) => {
     }
 
     const ids = [...new Set(recebidos)];
-    const itens = await buscarItens(ids);
+    const cores = req.body.cores ?? {};
+    if (!cores || typeof cores !== 'object' || Array.isArray(cores) ||
+      Object.keys(cores).some(id => !ids.includes(Number(id)) || String(Number(id)) !== id)) {
+      return res.status(400).json({ erro: 'Seleção de cores inválida.' });
+    }
+    let itens;
+    try { itens = await buscarItens(ids, cores); }
+    catch (erro) {
+      if (erro.message.includes('cores selecionadas') || erro.message.includes('Paleta') || erro.message.includes('categoria')) {
+        return res.status(400).json({ erro: erro.message });
+      }
+      throw erro;
+    }
     if (!ids.length || itens.length !== ids.length) {
       return res.status(400).json({ erro: "Selecione itens válidos." });
     }
 
     req.session.checkoutItens = ids;
+    req.session.checkoutCores = Object.fromEntries(itens.map(item => [item.id, item.cores]));
+    delete req.session.checkoutCarrinho;
     res.json({ destino: "/checkout" });
   } catch (erro) {
     next(erro);
@@ -64,13 +85,14 @@ router.post("/checkout/preparar-carrinho", exigirLogin, async (req, res, next) =
     }
     req.session.checkoutCarrinho = recebidos;
     delete req.session.checkoutItens;
+    delete req.session.checkoutCores;
     res.json({ destino: "/checkout" });
   } catch (erro) { next(erro); }
 });
 
 async function itensDoCheckout(req) {
   if (!req.session.checkoutCarrinho) {
-    return { itens: await buscarItens(req.session.checkoutItens || []), tipo: "personalizada" };
+    return { itens: await buscarItens(req.session.checkoutItens || [], req.session.checkoutCores || {}), tipo: "personalizada" };
   }
   const carrinho = req.session.checkoutCarrinho;
   const { rows } = await pool.query(
@@ -90,7 +112,13 @@ async function itensDoCheckout(req) {
 
 router.get("/checkout", exigirLogin, async (req, res, next) => {
   try {
-    const { itens } = await itensDoCheckout(req);
+    let itens;
+    try { ({ itens } = await itensDoCheckout(req)); }
+    catch (erro) {
+      if (!erro.message.includes('cores selecionadas')) throw erro;
+      itens = [];
+      req.session.erroCheckout = erro.message;
+    }
     const enderecos = await Usuario.enderecos(req.usuario.id);
     res.render("user/checkout", {
       itens,
@@ -134,7 +162,13 @@ router.post("/checkout/endereco", exigirLogin, async (req, res, next) => {
 router.post("/checkout/comprar", exigirLogin, async (req, res, next) => {
   try {
     const ids = req.session.checkoutItens || [];
-    const { itens, tipo } = await itensDoCheckout(req);
+    let itens, tipo;
+    try { ({ itens, tipo } = await itensDoCheckout(req)); }
+    catch (erro) {
+      if (!erro.message.includes('cores selecionadas')) throw erro;
+      req.session.erroCheckout = erro.message;
+      return res.redirect('/checkout');
+    }
     const nome = String(req.body.nome || "").trim();
     const sobrenome = String(req.body.sobrenome || "").trim();
     if (!/^[\p{L}][\p{L} '\-]{0,79}$/u.test(nome) ||
@@ -182,6 +216,7 @@ router.post("/checkout/comprar", exigirLogin, async (req, res, next) => {
     // Simulação local: nenhuma transação ou API externa é utilizada.
     req.session.ultimoPedidoNumero = numero;
     delete req.session.checkoutItens;
+    delete req.session.checkoutCores;
     delete req.session.checkoutCarrinho;
     req.session.save(erro => {
       if (erro) return next(erro);
@@ -210,8 +245,15 @@ router.get("/pedidos/:numero", exigirLogin, async (req, res, next) => {
       [req.params.numero, req.usuario.id]
     )).rows[0];
     if (!pedido) return res.sendStatus(404);
-    const solicitacao = (await pool.query('SELECT motivo, detalhes, status, criado_em FROM solicitacoes_reembolso WHERE pedido_id=$1 AND usuario_id=$2', [pedido.id, req.usuario.id])).rows[0] || null;
-    res.render("user/detalhesPedido", { pedido, moeda, solicitacao, reembolsoMensagem: req.query.reembolso === 'enviado' });
+    const solicitacao = (await pool.query('SELECT motivo, detalhes, status, criado_em FROM solicitacoes_reembolso WHERE pedido_id=$1 AND usuario_id=$2 AND status<>\'cancelado\'', [pedido.id, req.usuario.id])).rows[0] || null;
+    const chatReembolso = (await pool.query(`
+      SELECT a.id FROM atendimentos a
+      LEFT JOIN solicitacoes_reembolso r ON r.id=a.reembolso_id
+      WHERE a.pedido_id=$1 AND a.usuario_id=$2 AND a.tipo='reembolso'
+        AND NOT a.oculto_cliente AND ((a.reembolso_id IS NULL AND a.status<>'resolvido') OR r.status='pendente')
+      ORDER BY a.id DESC LIMIT 1
+    `, [pedido.id, req.usuario.id])).rows[0] || null;
+    res.render("user/detalhesPedido", { pedido, moeda, solicitacao, chatReembolso, reembolsoMensagem: req.query.reembolso === 'enviado' });
   } catch (erro) { next(erro); }
 });
 
@@ -231,42 +273,51 @@ router.get('/pedidos/:numero/reembolso', exigirLogin, async (req, res, next) => 
 });
 
 router.post('/pedidos/:numero/reembolso', exigirLogin, csrf, async (req, res, next) => {
+  const client = await pool.connect();
   try {
-    const motivos = ['Produto com defeito', 'Produto danificado no transporte', 'Produto diferente do solicitado', 'Produto não recebido', 'Arrependimento da compra', 'Outro motivo'];
-    const motivo = String(req.body.motivo || '');
-    const detalhes = String(req.body.detalhes || '').trim();
-    if (!motivos.includes(motivo) || !detalhes || detalhes.length > 50) return res.sendStatus(400);
-    const client = await pool.connect();
-    try {
-      await client.query('BEGIN');
-      const resultado = await client.query(`
-        INSERT INTO solicitacoes_reembolso (pedido_id, usuario_id, motivo, detalhes)
-        SELECT id, usuario_id, $3, $4 FROM pedidos
-        WHERE numero=$1 AND usuario_id=$2 AND pagamento_status IN ('pago','aprovado')
-          AND producao_status <> 'cancelado'
-        ON CONFLICT (pedido_id) DO NOTHING
-        RETURNING id, pedido_id
-      `, [req.params.numero, req.usuario.id, motivo, detalhes]);
-      if (!resultado.rowCount) {
-        await client.query('ROLLBACK');
-        return res.status(409).send('Pedido não elegível ou solicitação já registrada.');
-      }
-      const solicitacao = resultado.rows[0];
-      const chat = await client.query(`
-        INSERT INTO atendimentos (usuario_id, assunto, pedido_id, tipo, reembolso_id)
-        VALUES ($1, $2, $3, 'reembolso', $4)
-        RETURNING id
-      `, [req.usuario.id, 'Reembolso · Pedido #' + req.params.numero, solicitacao.pedido_id, solicitacao.id]);
-      await client.query('COMMIT');
-      res.redirect('/pedidos/' + encodeURIComponent(req.params.numero) +
-        '?abrir_atendimento=1&atendimento_id=' + chat.rows[0].id);
-    } catch (error) {
+    await client.query('BEGIN');
+    const { rows: [pedido] } = await client.query(
+      'SELECT * FROM pedidos WHERE numero=$1 AND usuario_id=$2 FOR UPDATE',
+      [req.params.numero, req.usuario.id]
+    );
+    if (!pedido) {
       await client.query('ROLLBACK');
-      throw error;
-    } finally {
-      client.release();
+      return res.sendStatus(404);
     }
-  } catch (erro) { next(erro); }
+    await client.query('SELECT id FROM usuarios WHERE id=$1 FOR UPDATE', [req.usuario.id]);
+    const { rows: [ativo] } = await client.query("SELECT * FROM atendimentos WHERE usuario_id=$1 AND status<>'resolvido' FOR UPDATE", [req.usuario.id]);
+    const { rows: [solicitacao] } = await client.query("SELECT id FROM solicitacoes_reembolso WHERE pedido_id=$1 AND usuario_id=$2 AND status<>'cancelado'", [pedido.id, req.usuario.id]);
+    let chat;
+    if (solicitacao) {
+      ({ rows: [chat] } = await client.query('SELECT id FROM atendimentos WHERE reembolso_id=$1 ORDER BY id DESC LIMIT 1', [solicitacao.id]));
+    }
+    if (!chat && ativo) {
+      if (ativo.tipo === 'reembolso' && String(ativo.pedido_id) !== String(pedido.id)) {
+        await client.query('ROLLBACK');
+        return res.redirect('/pedidos/' + encodeURIComponent(pedido.numero) + '?abrir_atendimento=1&atendimento_id=' + ativo.id + '&atendimento_conflito=1');
+      }
+      chat = ativo;
+    }
+    if (!chat || (ativo && String(chat.id) === String(ativo.id) && ativo.tipo !== 'reembolso')) {
+      if (!['pago', 'aprovado'].includes(pedido.pagamento_status) || pedido.producao_status === 'cancelado') {
+        await client.query('ROLLBACK');
+        return res.sendStatus(409);
+      }
+      if (chat) {
+        await client.query("UPDATE atendimentos SET assunto=$2,pedido_id=$3,tipo='reembolso',reembolso_id=$4,etapa='triagem',atualizado_em=now() WHERE id=$1", [chat.id, 'Reembolso · Pedido #' + pedido.numero, pedido.id, solicitacao?.id || null]);
+      } else {
+        ({ rows: [chat] } = await client.query(`INSERT INTO atendimentos (usuario_id, assunto, pedido_id, tipo, reembolso_id, etapa) VALUES ($1,$2,$3,'reembolso',$4,'triagem') RETURNING id`, [req.usuario.id, 'Reembolso · Pedido #' + pedido.numero, pedido.id, solicitacao?.id || null]));
+      }
+      await client.query('INSERT INTO atendimento_mensagens (atendimento_id, autor_id, mensagem) VALUES ($1,NULL,$2)', [chat.id, 'Olá! Vamos ajudar com o reembolso do pedido #' + pedido.numero + '. Escolha uma das opções para continuar.']);
+    }
+    await client.query('COMMIT');
+    res.redirect('/pedidos/' + encodeURIComponent(pedido.numero) + '?abrir_atendimento=1&atendimento_id=' + chat.id);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    next(error);
+  } finally {
+    client.release();
+  }
 });
 
 router.post('/pedidos/:numero/entregue', exigirLogin, csrf, async (req, res, next) => {

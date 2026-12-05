@@ -20,3 +20,44 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 });
+
+// Somente atendimentos encaminhados à equipe entram no contador.
+document.addEventListener('DOMContentLoaded', () => {
+  const links = [...document.querySelectorAll('.dashboard-menu a[href="/admin/atendimento"]')];
+  if (!links.length) return;
+
+  let consultando = false;
+  async function atualizarContador() {
+    if (consultando || document.hidden) return;
+    consultando = true;
+    try {
+      const resposta = await fetch('/api/admin/atendimento/pendentes', { cache: 'no-store' });
+      if (!resposta.ok) return;
+      const { total } = await resposta.json();
+      if (!Number.isInteger(total) || total < 0) return;
+
+      for (const link of links) {
+        let contador = link.querySelector('.admin-contador');
+        if (!total) {
+          contador?.remove();
+          continue;
+        }
+        if (!contador) {
+          contador = document.createElement('span');
+          contador.className = 'admin-contador';
+          link.append(contador);
+        }
+        contador.textContent = String(total);
+        contador.setAttribute('aria-label', `${total} pendentes`);
+      }
+    } catch (error) {
+      // Preserva o último valor em caso de falha temporária de conexão.
+    } finally {
+      consultando = false;
+    }
+  }
+
+  atualizarContador();
+  setInterval(atualizarContador, 5000);
+  document.addEventListener('visibilitychange', atualizarContador);
+});

@@ -351,7 +351,7 @@ html[data-tema="escuro"] .checkout-card.checkout-centro {
   object-fit: contain;
   border-radius: 8px;
 }
-.pedido-item span:nth-child(2) {
+.pedido-item > span:nth-child(2) {
   flex: 1;
 }
 .pedido-detalhes form {
@@ -487,3 +487,32 @@ html[data-tema="escuro"] .checkout-card.checkout-centro {
 .entregas-painel[hidden] {
   display: none;
 }
+
+.cores-pedido { display: block; font-size: .8em; margin-top: 4px; }
+
+/* Amostras compactas exclusivas dos registros administrativos de pedidos. */
+.cores-pedido-registro {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 4px;
+  font-size: .8em;
+}
+.cores-pedido-opcao {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.cores-pedido-amostra {
+  display: inline-block;
+  flex: 0 0 14px;
+  width: 14px;
+  height: 14px;
+  border: 1px solid #8b9290;
+  box-sizing: border-box;
+  border-radius: 50%;
+}
+.cores-entrega { margin-top: 6px; }
+.cores-entrega summary { cursor: pointer; }
+.cores-entrega > div { margin-top: 6px; }
