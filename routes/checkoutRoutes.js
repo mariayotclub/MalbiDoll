@@ -4,10 +4,12 @@ import crypto from "node:crypto";
 import pool from "../config/database.js";
 import { Usuario } from "../models/usuarioModel.js";
 import { exigirLogin, csrf } from "../middlewares/acesso.js";
+import { responderCheckoutPreparado } from "../utils/retornoLogin.js";
 
 const router = Router();
 const fretes = { economico: 12.9, expresso: 24.9 };
-const pagamentos = ["pix", "cartao", "boleto"];
+import { ambiente, configurado } from "../services/mercadoPagoService.js";
+import { reservarEstoque } from "../services/pagamentoService.js";
 const moeda = valor => Number(valor).toLocaleString("pt-BR", {
   style: "currency",
   currency: "BRL"
@@ -33,7 +35,9 @@ async function buscarItens(ids, cores = {}) {
   }));
 }
 
-router.post("/checkout/preparar", exigirLogin, async (req, res, next) => {
+// A preparação apenas valida a seleção e grava um rascunho na sessão.
+// O GET /checkout e a compra continuam exigindo autenticação.
+router.post("/checkout/preparar", async (req, res, next) => {
   try {
     const recebidos = req.body.itens;
     if (!Array.isArray(recebidos) || recebidos.length > 100 ||
@@ -62,13 +66,14 @@ router.post("/checkout/preparar", exigirLogin, async (req, res, next) => {
     req.session.checkoutItens = ids;
     req.session.checkoutCores = Object.fromEntries(itens.map(item => [item.id, item.cores]));
     delete req.session.checkoutCarrinho;
-    res.json({ destino: "/checkout" });
+    req.session.checkoutChave = crypto.randomUUID();
+    responderCheckoutPreparado(req, res, next);
   } catch (erro) {
     next(erro);
   }
 });
 
-router.post("/checkout/preparar-carrinho", exigirLogin, async (req, res, next) => {
+router.post("/checkout/preparar-carrinho", async (req, res, next) => {
   try {
     const recebidos = req.body.itens;
     if (!Array.isArray(recebidos) || !recebidos.length || recebidos.length > 100 ||
@@ -86,7 +91,8 @@ router.post("/checkout/preparar-carrinho", exigirLogin, async (req, res, next) =
     req.session.checkoutCarrinho = recebidos;
     delete req.session.checkoutItens;
     delete req.session.checkoutCores;
-    res.json({ destino: "/checkout" });
+    req.session.checkoutChave = crypto.randomUUID();
+    responderCheckoutPreparado(req, res, next);
   } catch (erro) { next(erro); }
 });
 
@@ -120,11 +126,15 @@ router.get("/checkout", exigirLogin, async (req, res, next) => {
       req.session.erroCheckout = erro.message;
     }
     const enderecos = await Usuario.enderecos(req.usuario.id);
+    if (!req.session.checkoutChave) req.session.checkoutChave = crypto.randomUUID();
     res.render("user/checkout", {
       itens,
       enderecos,
       moeda,
       fretes,
+      checkoutChave: req.session.checkoutChave,
+      disponivel: configurado(),
+      ambientePagamento: ambiente(),
       erroCheckout: req.session.erroCheckout || null
     });
     delete req.session.erroCheckout;
@@ -161,6 +171,12 @@ router.post("/checkout/endereco", exigirLogin, async (req, res, next) => {
 
 router.post("/checkout/comprar", exigirLogin, async (req, res, next) => {
   try {
+    if (!configurado()) { req.session.erroCheckout = "Pagamento temporariamente indisponível."; return res.redirect("/checkout"); }
+    const chave = String(req.body.checkout_chave || "");
+    if (!/^[0-9a-f-]{36}$/i.test(chave)) return res.sendStatus(400);
+    const existente = (await pool.query("SELECT numero FROM pedidos WHERE checkout_chave=$1 AND usuario_id=$2", [chave,req.usuario.id])).rows[0];
+    if (existente) return res.redirect("/pedidos/"+encodeURIComponent(existente.numero)+"/pagar");
+    if (chave !== req.session.checkoutChave) return res.sendStatus(409);
     const ids = req.session.checkoutItens || [];
     let itens, tipo;
     try { ({ itens, tipo } = await itensDoCheckout(req)); }
@@ -180,10 +196,10 @@ router.post("/checkout/comprar", exigirLogin, async (req, res, next) => {
     const enderecos = await Usuario.enderecos(req.usuario.id);
     const endereco = enderecos.find(item => Number(item.id) === enderecoId);
     const frete = String(Array.isArray(req.body.frete) ? req.body.frete[0] : (req.body.frete || ""));
-    const pagamento = String(Array.isArray(req.body.pagamento) ? req.body.pagamento[0] : (req.body.pagamento || ""));
+    const pagamento = "a_definir";
 
     if (!itens.length || (tipo === "personalizada" && itens.length !== ids.length) || !endereco ||
-      !Object.hasOwn(fretes, frete) || !pagamentos.includes(pagamento)) {
+      !Object.hasOwn(fretes, frete)) {
       req.session.erroCheckout = "Confira os itens, endereço, frete e pagamento antes de comprar.";
       return res.redirect("/checkout");
     }
@@ -196,31 +212,37 @@ router.post("/checkout/comprar", exigirLogin, async (req, res, next) => {
       await client.query("BEGIN");
       const resultado = await client.query(`
         INSERT INTO pedidos (numero, usuario_id, cliente_nome, cliente_email, tipo,
-          itens, endereco, frete, valor_frete, total, pagamento_metodo, pagamento_status, pago_em)
-        VALUES ($1,$2,$3,$4,$11,$5,$6,$7,$8,$9,$10,'pago',NOW()) RETURNING id
+          itens, endereco, frete, valor_frete, total, pagamento_metodo, pagamento_status, pagamento_ambiente, checkout_chave, estoque_reservado)
+        VALUES ($1,$2,$3,$4,$11,$5,$6,$7,$8,$9,$10,'aguardando',$12,$13,$14) RETURNING id
       `, [numero, req.usuario.id, `${nome} ${sobrenome}`, req.usuario.email,
         JSON.stringify(itens), JSON.stringify({
           logradouro: endereco.logradouro, numero: endereco.numero,
           bairro: endereco.bairro, cidade: endereco.cidade,
-          estado: endereco.estado, cep: endereco.cep
-        }), frete, fretes[frete], subtotal + fretes[frete], pagamento, tipo]);
+          estado: endereco.estado, cep: endereco.cep, complemento: endereco.complemento
+        }), frete, fretes[frete], subtotal + fretes[frete], pagamento, tipo, ambiente(), chave, tipo === "np"]);
+      if (tipo === "np") await reservarEstoque(client,itens);
       pedidoId = resultado.rows[0].id;
       await client.query("COMMIT");
     } catch (erro) {
       await client.query("ROLLBACK");
+      if (erro.code === "23505") {
+        const repetido = (await client.query("SELECT numero FROM pedidos WHERE checkout_chave=$1 AND usuario_id=$2",[chave,req.usuario.id])).rows[0];
+        if (repetido) return res.redirect("/pedidos/"+encodeURIComponent(repetido.numero)+"/pagar");
+      }
+      if (erro.publico) { req.session.erroCheckout = erro.message; return res.redirect("/checkout"); }
       throw erro;
     } finally {
       client.release();
     }
 
-    // Simulação local: nenhuma transação ou API externa é utilizada.
+    delete req.session.checkoutChave;
     req.session.ultimoPedidoNumero = numero;
     delete req.session.checkoutItens;
     delete req.session.checkoutCores;
     delete req.session.checkoutCarrinho;
     req.session.save(erro => {
       if (erro) return next(erro);
-      res.redirect("/compra/confirmacao");
+      res.redirect("/pedidos/"+encodeURIComponent(numero)+"/pagar");
     });
   } catch (erro) {
     next(erro);
@@ -299,7 +321,7 @@ router.post('/pedidos/:numero/reembolso', exigirLogin, csrf, async (req, res, ne
       chat = ativo;
     }
     if (!chat || (ativo && String(chat.id) === String(ativo.id) && ativo.tipo !== 'reembolso')) {
-      if (!['pago', 'aprovado'].includes(pedido.pagamento_status) || pedido.producao_status === 'cancelado') {
+      if (pedido.pagamento_ambiente === 'legado' || !['pago', 'aprovado'].includes(pedido.pagamento_status) || pedido.producao_status === 'cancelado') {
         await client.query('ROLLBACK');
         return res.sendStatus(409);
       }

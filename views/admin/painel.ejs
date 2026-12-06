@@ -60,7 +60,7 @@
             <strong><%= indicadores.entregues %></strong>
           </div>
         </div>
-        <p class="dashboard-nota">Os pagamentos são simulados. O faturamento representa os pedidos marcados como pagos, não valores recebidos.</p>
+        <p class="dashboard-nota">O faturamento considera pagamentos aprovados em produção, antes das taxas; não representa saldo disponível para retirada.</p>
 
         <section class="dashboard-graficos" aria-label="Desempenho da loja">
           <div class="dashboard-secao dashboard-grafico">
@@ -186,7 +186,7 @@
                     <td><%= pedido.tipo === 'np' ? 'Boneca NP' : 'Personalizada' %></td>
                     <td><%= new Date(pedido.criado_em).toLocaleDateString('pt-BR') %></td>
                     <td><%= moeda(pedido.total) %></td>
-                    <td><%= pedido.pagamento_status %></td>
+                    <td><%= pedido.pagamento_status %> (<%= pedido.pagamento_ambiente %>)</td>
                     <td><%= pedido.producao_status %></td>
                   </tr>
                 <% }) %>

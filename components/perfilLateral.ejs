@@ -89,32 +89,7 @@
           <button type="button" class="perfil-link-modal" data-abrir-modal-perfil="dados">Dados do perfil</button>
           <details>
             <summary>Carteira</summary>
-            <p>Cartões demonstrativos. Não informe o número completo nem o CVV.</p>
-            <% (cartoesPerfil || []).forEach(cartao => { %>
-              <div class="perfil-registro">
-                <span><%= cartao.bandeira %> •••• <%= cartao.final %></span>
-                <form method="post" action="/perfil/carteira/<%= cartao.id %>/excluir">
-                  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-                  <button type="submit">Remover</button>
-                </form>
-              </div>
-            <% }) %>
-            <details>
-              <summary>Adicionar cartão</summary>
-              <form method="post" action="/perfil/carteira" class="perfil-form">
-                <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-                <label>Bandeira<select name="bandeira" required>
-                    <option value="Visa">Visa</option>
-                    <option value="Mastercard">Mastercard</option>
-                    <option value="Elo">Elo</option>
-                    <option value="Outra">Outra</option>
-                  </select>
-                </label>
-                <label>Últimos quatro dígitos<input name="final" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required placeholder="1234">
-                </label>
-                <button type="submit">Adicionar cartão de teste</button>
-              </form>
-            </details>
+            <p>O cartão é informado com segurança na etapa de pagamento. Cartões salvos ainda não estão disponíveis.</p>
           </details>
           <details>
             <summary>Endereços</summary>

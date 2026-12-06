@@ -132,11 +132,16 @@ const LojaModel = {
   },
 
   async excluir(id) {
-    const { rowCount } = await pool.query(`
-    DELETE FROM bonecas_np
-    WHERE id = $1
-  `, [id]);
-    return rowCount;
+    const c = await pool.connect();
+    try {
+      await c.query('BEGIN');
+      await c.query('SELECT id FROM bonecas_np WHERE id=$1 FOR UPDATE',[id]);
+      const reserva = await c.query("SELECT 1 FROM pedidos WHERE estoque_reservado AND tipo='np' AND itens @> $1::jsonb LIMIT 1",[JSON.stringify([{id:Number(id)}])]);
+      if(reserva.rowCount) throw new Error('Existe uma reserva de estoque para esta boneca. Desative o anúncio em vez de excluir.');
+      const {rowCount}=await c.query('DELETE FROM bonecas_np WHERE id=$1',[id]);
+      await c.query('COMMIT');
+      return rowCount;
+    } catch(e){await c.query('ROLLBACK');throw e;} finally{c.release();}
   },
 
   async itens() {

@@ -16,14 +16,14 @@
       <header class="pag-topo">
         <div>
           <h1>Pagamentos</h1>
-          <p>Transações simuladas para demonstração. Nenhum valor representa recebimento real.</p>
+          <p>Indicadores de produção; transações de teste e legadas são identificadas no histórico.</p>
         </div>
         <a class="pag-botao" href="/admin/pagamentos/exportar">Exportar CSV</a>
       </header>
       <% if(mensagem) { %><p class="pag-aviso" role="status">Pagamento atualizado: <%= mensagem %>.</p><% } %>
       <section class="pag-indicadores" aria-label="Resumo financeiro">
         <div>
-          <span>Receita aprovada (simulada)</span>
+          <span>Receita aprovada (produção)</span>
           <strong><%= moeda(indicadores.recebido) %></strong>
         </div>
         <div>
@@ -102,7 +102,7 @@
           <input type="hidden" name="aba" value="transacoes">
           <input name="busca" value="<%= busca %>" placeholder="Pedido, cliente ou e-mail" aria-label="Buscar">
           <select name="status" aria-label="Status">
-            <option value="">Todos os status</option><% for(const st of ['aguardando','pendente','pago','aprovado','recusado','reembolsado']) { %><option value="<%= st %>" <%= status===st?'selected':'' %>><%= st %></option><% } %></select>
+            <option value="">Todos os status</option><% for(const st of ['aguardando','pendente','pago','aprovado','recusado','reembolsado','cancelado','expirado','contestacao']) { %><option value="<%= st %>" <%= status===st?'selected':'' %>><%= st %></option><% } %></select>
           <label>De <input type="date" name="inicio" value="<%= inicio %>">
           </label>
           <label>Até <input type="date" name="fim" value="<%= fim %>">
@@ -123,7 +123,7 @@
             <tbody>
               <% for(const t of transacoes) { %><tr>
                   <td>
-                    <strong><%= t.numero %></strong>
+                    <strong><%= t.numero %></strong><small>Ambiente: <%= t.pagamento_ambiente %></small>
                     <small><%= new Date(t.criado_em).toLocaleDateString('pt-BR') %></small>
                   </td>
                   <td><%= t.cliente_nome %><small><%= t.cliente_email %></small>
@@ -132,6 +132,7 @@
                   <td><%= t.pagamento_metodo %></td>
                   <td>
                     <span class="pag-status"><%= t.pagamento_status %></span>
+                    <% if(t.tentativa_id) { %><form method="post" action="/admin/pagamentos/<%= t.tentativa_id %>/sincronizar"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button type="submit" class="pag-botao secundario">Sincronizar</button></form><% } %></td>
                 </tr><% } %>
                 <% if(!transacoes.length) { %><tr>
                     <td colspan="5">Nenhuma transação encontrada.</td>
@@ -140,7 +141,11 @@
             </table>
           </div>
           <div class="pag-paginacao"><% if(pagina>1) { %><a href="?aba=transacoes&pagina=<%= pagina-1 %>&busca=<%= encodeURIComponent(busca) %>&status=<%= status %>&inicio=<%= inicio %>&fim=<%= fim %>">Anterior</a><% } %><span>Página <%= pagina %> de <%= paginas %></span><% if(pagina<paginas) { %><a href="?aba=transacoes&pagina=<%= pagina+1 %>&busca=<%= encodeURIComponent(busca) %>&status=<%= status %>&inicio=<%= inicio %>&fim=<%= fim %>">Próxima</a><% } %></div>
-        </section>
+        <h2>Tentativas de pagamento (últimas 100)</h2>
+          <div class="pag-tabela-wrap"><table><thead><tr><th>Pedido</th><th>Ambiente</th><th>Transação</th><th>Status</th><th>Valor</th><th>Taxa</th><th>Líquido informado</th><th>Ação</th></tr></thead><tbody>
+          <% for(const t of tentativas) { %><tr><td><%= t.numero %></td><td><%= t.ambiente %></td><td><%= t.gateway_id || 'Não confirmado' %></td><td><%= t.status %></td><td><%= moeda(t.valor) %></td><td><%= t.taxa===null?'—':moeda(t.taxa) %></td><td><%= t.valor_liquido===null?'—':moeda(t.valor_liquido) %></td><td><form method="post" action="/admin/pagamentos/<%= t.id %>/sincronizar"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="pag-botao secundario" type="submit">Sincronizar</button></form></td></tr><% } %>
+          <% if(!tentativas.length) { %><tr><td colspan="8">Nenhuma tentativa registrada.</td></tr><% } %></tbody></table></div>
+          </section>
       <% } else { %>
         <section class="pag-bloco">
           <h2>Solicitações de reembolso dos clientes</h2>
@@ -159,7 +164,7 @@
               </thead>
               <tbody>
                 <% for(const s of solicitacoes) { %><tr>
-                    <td><%= s.numero %></td>
+                    <td><%= s.numero %><small><%= s.pagamento_ambiente %></small></td>
                     <td><%= s.cliente_nome %></td>
                     <td><%= s.motivo %></td>
                     <td><%= s.detalhes || '—' %></td>
@@ -167,10 +172,10 @@
                     <td><%= s.status %></td>
                     <td>
                       <a class="pag-botao secundario" href="/admin/atendimento?reembolso_id=<%= s.id %>">Conversar com cliente</a>
-                      <% if(s.status === 'pendente') { %><form method="post" action="/admin/pagamentos/reembolsos/<%= s.id %>/decisao">
+                      <% if(s.pagamento_ambiente !== 'legado' && ['pendente','processando','falha'].includes(s.status)) { %><form method="post" action="/admin/pagamentos/reembolsos/<%= s.id %>/decisao">
                           <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-                          <button class="pag-botao" name="decisao" value="aprovado" data-confirmacao="O reembolso será aprovado. Deseja continuar?" data-confirmacao-titulo="Aprovar reembolso?" data-confirmacao-acao="Aprovar">Aprovar</button>
-                          <button class="pag-botao secundario" name="decisao" value="recusado" data-confirmacao="A solicitação de reembolso será recusada. Deseja continuar?" data-confirmacao-titulo="Recusar reembolso?" data-confirmacao-acao="Recusar" data-confirmacao-perigo="true">Recusar</button>
+                          <button class="pag-botao" name="decisao" value="aprovado" data-confirmacao="O estorno integral será solicitado ao Mercado Pago. Deseja continuar?" data-confirmacao-titulo="Aprovar reembolso?" data-confirmacao-acao="Aprovar">Aprovar</button>
+                          <% if(s.status === "pendente") { %><button class="pag-botao secundario" name="decisao" value="recusado" data-confirmacao="A solicitação de reembolso será recusada. Deseja continuar?" data-confirmacao-titulo="Recusar reembolso?" data-confirmacao-acao="Recusar" data-confirmacao-perigo="true">Recusar</button><% } %>
                       </form><% } %>
                     </td>
                 </tr><% } %><% if(!solicitacoes.length) { %><tr>
@@ -181,7 +186,7 @@
         </section>
         <section class="pag-bloco">
           <h2>Histórico de alterações</h2>
-          <p>Registros das mudanças feitas pelos administradores, incluindo reembolsos simulados.</p>
+          <p>Registros das alterações administrativas e das confirmações financeiras.</p>
           <div class="pag-rolagem">
             <table>
               <thead>

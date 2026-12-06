@@ -1,3 +1,5 @@
+import { ambiente } from '../services/mercadoPagoService.js';
+import { reembolsar, mensagemReembolso, transacao } from '../services/pagamentoService.js';
 import pool from '../config/database.js';
 import { Router } from 'express';
 import multer from 'multer';
@@ -356,15 +358,15 @@ router.get('/admin', async (req, res, next) => {
     ] = await Promise.all([
       pool.query(`SELECT
         (SELECT COUNT(*)::int FROM pedidos) AS pedidos,
-        (SELECT COUNT(*)::int FROM pedidos WHERE pagamento_status = 'pago') AS pagos,
-        (SELECT COALESCE(SUM(total), 0)::numeric FROM pedidos WHERE pagamento_status = 'pago') AS faturamento,
-        (SELECT COUNT(*)::int FROM pedidos WHERE pagamento_status <> 'pago') AS pendentes,
+        (SELECT COUNT(*)::int FROM pedidos WHERE pagamento_ambiente = 'producao' AND pagamento_status = 'pago') AS pagos,
+        (SELECT COALESCE(SUM(total), 0)::numeric FROM pedidos WHERE pagamento_ambiente = 'producao' AND pagamento_status = 'pago') AS faturamento,
+        (SELECT COUNT(*)::int FROM pedidos WHERE pagamento_ambiente='producao' AND pagamento_status IN ('aguardando','pendente')) AS pendentes,
         (SELECT COUNT(*)::int FROM bonecas_np WHERE ativo = TRUE) AS bonecas,
         (SELECT COUNT(*)::int FROM itens) AS itens,
         (SELECT COUNT(*)::int FROM usuarios WHERE tipo = 'cliente') AS clientes,
         (SELECT COUNT(*)::int FROM pedidos WHERE producao_status = 'entregue') AS entregues`),
       pool.query(`SELECT numero, cliente_nome, tipo, total, pagamento_status,
-        producao_status, criado_em FROM pedidos
+        producao_status, pagamento_ambiente, criado_em FROM pedidos
         ORDER BY criado_em DESC, id DESC LIMIT 8`),
       pool.query(`SELECT TO_CHAR(meses.mes, 'MM/YY') AS rotulo,
         COALESCE(SUM(p.total), 0)::numeric AS total
@@ -375,21 +377,21 @@ router.get('/admin', async (req, res, next) => {
         ) AS meses(mes)
         LEFT JOIN pedidos p ON p.criado_em >= meses.mes
           AND p.criado_em < meses.mes + INTERVAL '1 month'
-          AND p.pagamento_status = 'pago'
+          AND p.pagamento_ambiente = 'producao' AND p.pagamento_status = 'pago'
         GROUP BY meses.mes ORDER BY meses.mes`, [periodo]),
       pool.query(`SELECT tipo, COUNT(*)::int AS quantidade,
         COALESCE(SUM(total), 0)::numeric AS faturamento
-        FROM pedidos WHERE pagamento_status = 'pago'
+        FROM pedidos WHERE pagamento_ambiente = 'producao' AND pagamento_status = 'pago'
         GROUP BY tipo`),
       pool.query(`SELECT item->>'nome' AS nome,
         SUM(COALESCE((item->>'quantidade')::int, 1))::int AS quantidade
         FROM pedidos p CROSS JOIN LATERAL jsonb_array_elements(p.itens) AS item
-        WHERE p.tipo = 'np' AND p.pagamento_status = 'pago'
+        WHERE p.tipo = 'np' AND p.pagamento_ambiente = 'producao' AND p.pagamento_status = 'pago'
         GROUP BY item->>'nome' ORDER BY quantidade DESC, nome ASC LIMIT 5`),
       pool.query(`SELECT item->>'nome' AS nome,
         SUM(COALESCE((item->>'quantidade')::int, 1))::int AS quantidade
         FROM pedidos p CROSS JOIN LATERAL jsonb_array_elements(p.itens) AS item
-        WHERE p.tipo = 'personalizada' AND p.pagamento_status = 'pago'
+        WHERE p.tipo = 'personalizada' AND p.pagamento_ambiente = 'producao' AND p.pagamento_status = 'pago'
         GROUP BY item->>'nome' ORDER BY quantidade DESC, nome ASC LIMIT 5`),
       pool.query(`SELECT numero, cliente_nome, tipo, total, entregue_em
         FROM pedidos WHERE producao_status = 'entregue'
@@ -535,18 +537,18 @@ router.get('/admin/pagamentos', async (req, res, next) => {
       ($2 = '%%' OR numero ILIKE $2 OR cliente_nome ILIKE $2 OR cliente_email ILIKE $2) AND
       ($3::date IS NULL OR criado_em >= $3::date) AND
       ($4::date IS NULL OR criado_em < ($4::date + INTERVAL '1 day'))`;
-    const [resumo, contagem, lista, historico, solicitacoes, receitaResultado, statusResultado] = await Promise.all([
+    const [resumo, contagem, lista, historico, solicitacoes, receitaResultado, statusResultado, tentativas] = await Promise.all([
       pool.query(`SELECT
         COALESCE(SUM(total) FILTER (WHERE pagamento_status IN ('pago','aprovado')),0) AS recebido,
         COALESCE(SUM(total) FILTER (WHERE pagamento_status IN ('aguardando','pendente')),0) AS pendente,
         COALESCE(SUM(total) FILTER (WHERE pagamento_status = 'reembolsado'),0) AS reembolsado,
         COUNT(*) FILTER (WHERE pagamento_status IN ('pago','aprovado'))::int AS aprovados
-        FROM pedidos`),
+        FROM pedidos WHERE pagamento_ambiente = 'producao'`),
       pool.query(`SELECT COUNT(*)::int AS total FROM pedidos WHERE ${where}`, filtros),
-      pool.query(`SELECT id, numero, cliente_nome, cliente_email, total, pagamento_metodo, pagamento_status, pago_em, criado_em
+      pool.query(`SELECT id, numero, cliente_nome, cliente_email, total, pagamento_metodo, pagamento_status, pagamento_ambiente, pago_em, criado_em, (SELECT id FROM pagamentos WHERE pedido_id=pedidos.id ORDER BY criado_em DESC LIMIT 1) AS tentativa_id
         FROM pedidos WHERE ${where} ORDER BY criado_em DESC, id DESC LIMIT 20 OFFSET $5`, [...filtros, (pagina - 1) * 20]),
       pool.query(`SELECT h.*, p.numero, p.cliente_nome FROM pagamento_historico h JOIN pedidos p ON p.id=h.pedido_id ORDER BY h.criado_em DESC, h.id DESC LIMIT 100`),
-      pool.query(`SELECT s.*, p.numero, p.cliente_nome, p.total FROM solicitacoes_reembolso s JOIN pedidos p ON p.id=s.pedido_id ORDER BY s.criado_em DESC LIMIT 100`),
+      pool.query(`SELECT s.*, p.numero, p.cliente_nome, p.total, p.pagamento_ambiente FROM solicitacoes_reembolso s JOIN pedidos p ON p.id=s.pedido_id ORDER BY s.criado_em DESC LIMIT 100`),
       pool.query(`WITH meses AS (
         SELECT generate_series(
           date_trunc('month', CURRENT_DATE) - ($1::int - 1) * INTERVAL '1 month',
@@ -556,7 +558,7 @@ router.get('/admin/pagamentos', async (req, res, next) => {
       SELECT to_char(meses.mes, 'MM/YYYY') AS rotulo,
            COALESCE(SUM(p.total) FILTER (WHERE p.pagamento_status IN ('pago', 'aprovado')), 0) AS total
       FROM meses LEFT JOIN pedidos p
-        ON p.criado_em >= meses.mes AND p.criado_em < meses.mes + INTERVAL '1 month'
+        ON p.pagamento_ambiente='producao' AND p.pago_em >= meses.mes AND p.pago_em < meses.mes + INTERVAL '1 month'
       GROUP BY meses.mes ORDER BY meses.mes`, [periodo]),
       pool.query(`SELECT CASE
         WHEN pagamento_status IN ('pago', 'aprovado') THEN 'Aprovados'
@@ -565,70 +567,42 @@ router.get('/admin/pagamentos', async (req, res, next) => {
         WHEN pagamento_status = 'reembolsado' THEN 'Reembolsados'
         ELSE 'Outros' END AS status, COUNT(*)::int AS quantidade
         FROM pedidos
-        WHERE criado_em >= date_trunc('month', CURRENT_DATE) - ($1::int - 1) * INTERVAL '1 month'
+        WHERE pagamento_ambiente='producao' AND criado_em >= date_trunc('month', CURRENT_DATE) - ($1::int - 1) * INTERVAL '1 month'
           AND criado_em < date_trunc('month', CURRENT_DATE) + INTERVAL '1 month'
-        GROUP BY 1`, [periodo])
+        GROUP BY 1`, [periodo]),
+      pool.query(`SELECT a.*, p.numero FROM pagamentos a JOIN pedidos p ON p.id=a.pedido_id ORDER BY a.criado_em DESC LIMIT 100`)
     ]);
     res.render('admin/pagamentos', {
       aba, status, busca, inicio, fim, pagina, periodo,
       receitaMensal: receitaResultado.rows, statusGrafico: statusResultado.rows,
       paginas: Math.max(1, Math.ceil(contagem.rows[0].total / 20)),
-      indicadores: resumo.rows[0], transacoes: lista.rows, historico: historico.rows, solicitacoes: solicitacoes.rows, moeda,
+      indicadores: resumo.rows[0], tentativas: tentativas.rows, transacoes: lista.rows, historico: historico.rows, solicitacoes: solicitacoes.rows, moeda,
       mensagem: ['aprovado', 'recusado', 'reembolsado'].includes(req.query.msg) ? req.query.msg : ''
     });
   } catch (erro) { next(erro); }
 });
 
-router.post('/admin/pagamentos/reembolsos/:id/decisao', exigirAdmin, csrf, async (req, res, next) => {
-  const pool = (await import('../config/database.js')).default;
-  const cliente = await pool.connect();
+router.post('/admin/pagamentos/reembolsos/:id/decisao', exigirAdmin, csrf, async (req,res,next) => {
   try {
     const id = numero(req.params.id);
     const decisao = String(req.body.decisao || '');
-    if (!id || !['aprovado', 'recusado'].includes(decisao)) return res.sendStatus(400);
-    await cliente.query('BEGIN');
-    const { rows } = await cliente.query(`SELECT s.pedido_id, p.pagamento_status, p.total FROM solicitacoes_reembolso s
-      JOIN pedidos p ON p.id=s.pedido_id WHERE s.id=$1 AND s.status='pendente' FOR UPDATE OF s,p`, [id]);
-    if (!rows.length) { await cliente.query('ROLLBACK'); return res.sendStatus(409); }
-    if (decisao === 'aprovado' && !['pago', 'aprovado'].includes(rows[0].pagamento_status)) { await cliente.query('ROLLBACK'); return res.sendStatus(409); }
-    await cliente.query('UPDATE solicitacoes_reembolso SET status=$1, analisado_em=NOW() WHERE id=$2', [decisao, id]);
-    if (decisao === 'aprovado') {
-      await cliente.query("UPDATE pedidos SET pagamento_status='reembolsado' WHERE id=$1", [rows[0].pedido_id]);
-      await cliente.query(`INSERT INTO pagamento_historico (pedido_id,status_anterior,status_novo,valor,administrador_id,observacao) VALUES ($1,$2,'reembolsado',$3,$4,'Solicitação de cliente aprovada')`, [rows[0].pedido_id, rows[0].pagamento_status, rows[0].total, req.usuario.id]);
-    }
-    await cliente.query('COMMIT');
+    if (!id || !['aprovado','recusado'].includes(decisao)) return res.sendStatus(400);
+    if (decisao === 'aprovado') await reembolsar(id,req.usuario.id);
+    else await transacao(async c => {
+      const r = await c.query("UPDATE solicitacoes_reembolso SET status='recusado',analisado_em=now() WHERE id=$1 AND status='pendente' RETURNING id",[id]);
+      if (!r.rowCount) throw Object.assign(new Error('Solicitação não disponível.'),{publico:true,code:409});
+      await mensagemReembolso(c,id,'Sua solicitação de reembolso foi recusada. Consulte o atendimento para mais informações.');
+    });
     res.redirect('/admin/pagamentos?aba=reembolsos');
-  } catch (erro) { await cliente.query('ROLLBACK'); next(erro); } finally { cliente.release(); }
+  } catch(e) { if(e.publico) return res.status(e.code).send(e.message); next(e); }
 });
-
-router.post('/admin/pagamentos/:id/status', csrf, async (req, res, next) => {
-  const pool = (await import('../config/database.js')).default;
-  const cliente = await pool.connect();
-  try {
-    const id = numero(req.params.id);
-    const novo = String(req.body.status || '');
-    if (!id || !['pago', 'recusado', 'reembolsado'].includes(novo)) return res.sendStatus(400);
-    await cliente.query('BEGIN');
-    const { rows } = await cliente.query('SELECT pagamento_status, total FROM pedidos WHERE id=$1 FOR UPDATE', [id]);
-    if (!rows.length) { await cliente.query('ROLLBACK'); return res.sendStatus(404); }
-    const anterior = rows[0].pagamento_status;
-    const aguardando = ['aguardando', 'pendente', 'recusado'];
-    const permitido = novo === 'reembolsado' ? ['pago', 'aprovado'].includes(anterior) : aguardando.includes(anterior);
-    if (!permitido || anterior === novo) { await cliente.query('ROLLBACK'); return res.status(409).send('Alteração de pagamento não permitida.'); }
-    await cliente.query(`UPDATE pedidos SET pagamento_status=$1, pago_em=CASE WHEN $1='pago' THEN NOW() ELSE pago_em END WHERE id=$2`, [novo, id]);
-    await cliente.query(`INSERT INTO pagamento_historico (pedido_id, status_anterior, status_novo, valor, administrador_id, observacao)
-      VALUES ($1,$2,$3,$4,$5,$6)`, [id, anterior, novo, rows[0].total, req.usuario.id, String(req.body.observacao || '').trim().slice(0, 200)]);
-    await cliente.query('COMMIT');
-    res.redirect('/admin/pagamentos?aba=' + (novo === 'reembolsado' ? 'reembolsos' : 'transacoes') + '&msg=' + (novo === 'pago' ? 'aprovado' : novo));
-  } catch (erro) { await cliente.query('ROLLBACK'); next(erro); }
-  finally { cliente.release(); }
-});
+router.post('/admin/pagamentos/:id/status', exigirAdmin, csrf, (req,res) => res.status(403).send('O status financeiro é confirmado exclusivamente pelo Mercado Pago.'));
 
 router.get('/admin/pagamentos/exportar', async (req, res, next) => {
   try {
     const pool = (await import('../config/database.js')).default;
-    const { rows } = await pool.query(`SELECT numero, cliente_nome, cliente_email, total, pagamento_metodo, pagamento_status, criado_em, pago_em FROM pedidos ORDER BY criado_em DESC`);
-    const csv = [['Pedido', 'Cliente', 'Email', 'Valor (BRL)', 'Metodo', 'Status', 'Criado em', 'Pago em'], ...rows.map(p => [p.numero, p.cliente_nome, p.cliente_email, p.total, p.pagamento_metodo, p.pagamento_status, p.criado_em?.toISOString(), p.pago_em?.toISOString()])]
+    const { rows } = await pool.query(`SELECT numero, cliente_nome, cliente_email, total, pagamento_metodo, pagamento_status, pagamento_ambiente, criado_em, pago_em FROM pedidos ORDER BY criado_em DESC`);
+    const csv = [['Pedido', 'Cliente', 'Email', 'Valor (BRL)', 'Metodo', 'Status', 'Ambiente', 'Criado em', 'Pago em'], ...rows.map(p => [p.numero, p.cliente_nome, p.cliente_email, p.total, p.pagamento_metodo, p.pagamento_status, p.pagamento_ambiente, p.criado_em?.toISOString(), p.pago_em?.toISOString()])]
       .map(linha => linha.map(valor => '"' + String(valor ?? '').replace(/^[=+@\-\t\r]/, "'$&").replace(/"/g, '""') + '"').join(';')).join('\r\n');
     res.set('Content-Type', 'text/csv; charset=utf-8');
     res.set('Content-Disposition', 'attachment; filename="malbidoll-pagamentos.csv"');
@@ -643,12 +617,12 @@ router.get('/admin/pedidos', async (req, res, next) => {
     const status = String(req.query.status || '');
     const busca = String(req.query.busca || '').trim().slice(0, 100);
     const pagina = Math.max(1, Math.min(100000, Number.parseInt(req.query.pagina, 10) || 1));
-    const filtros = [tipo, status, `%${busca}%`];
-    const where = `tipo = $1 AND producao_status NOT IN ('enviado', 'entregue', 'cancelado') AND ($2 = '' OR producao_status = $2)
+    const filtros = [tipo, status, `%${busca}%`, ambiente()];
+    const where = `tipo = $1 AND pagamento_status IN ('pago','aprovado') AND pagamento_ambiente = $4 AND NOT EXISTS (SELECT 1 FROM solicitacoes_reembolso s WHERE s.pedido_id=pedidos.id AND s.status IN ('processando','falha')) AND producao_status NOT IN ('enviado', 'entregue', 'cancelado') AND ($2 = '' OR producao_status = $2)
       AND ($3 = '%%' OR numero ILIKE $3 OR cliente_nome ILIKE $3)`;
     const total = await pool.query(`SELECT COUNT(*)::int AS total FROM pedidos WHERE ${where}`, filtros);
     const resultado = await pool.query(`SELECT * FROM pedidos WHERE ${where}
-      ORDER BY criado_em ASC, id ASC LIMIT 20 OFFSET $4`, [...filtros, (pagina - 1) * 20]);
+      ORDER BY criado_em ASC, id ASC LIMIT 20 OFFSET $5`, [...filtros, (pagina - 1) * 20]);
     res.render('admin/pedidos', {
       pedidos: resultado.rows, tipo, status, busca, pagina,
       paginas: Math.max(1, Math.ceil(total.rows[0].total / 20)), moeda
@@ -670,9 +644,9 @@ router.post('/admin/pedidos/:id/status', async (req, res, next) => {
     if (!id || !Number.isInteger(etapa)) return res.sendStatus(400);
 
     await cliente.query('BEGIN');
-    const resultado = await cliente.query('SELECT tipo, etapa_producao, producao_status FROM pedidos WHERE id = $1 FOR UPDATE', [id]);
+    const resultado = await cliente.query('SELECT tipo, etapa_producao, producao_status, pagamento_status, pagamento_ambiente FROM pedidos WHERE id = $1 FOR UPDATE', [id]);
     const pedido = resultado.rows[0];
-    if (!pedido || ['enviado', 'entregue', 'cancelado'].includes(pedido.producao_status)) {
+    if (!pedido || pedido.pagamento_ambiente !== ambiente() || !['pago','aprovado'].includes(pedido.pagamento_status) || (await cliente.query("SELECT 1 FROM solicitacoes_reembolso WHERE pedido_id=$1 AND status IN ('processando','falha')",[id])).rowCount || ['enviado', 'entregue', 'cancelado'].includes(pedido.producao_status)) {
       await cliente.query('ROLLBACK');
       return res.sendStatus(404);
     }

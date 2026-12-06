@@ -45,20 +45,23 @@
         </div>
         <p>Entrega: <%= pedido.endereco.logradouro %>, <%= pedido.endereco.numero %> — <%= pedido.endereco.bairro %>, <%= pedido.endereco.cidade %>/<%= pedido.endereco.estado %> · <%= pedido.endereco.cep %></p>
         <p>Pagamento: <%= pedido.pagamento_metodo %> — <%= pedido.pagamento_status %></p>
-        <p>Pagamento simulado: nenhum valor foi cobrado.</p>
+        <% if (pedido.pagamento_ambiente === 'legado') { %><p>Pedido demonstrativo anterior à integração.</p><% } else { %>
+          <% if (pedido.pagamento_ambiente === 'teste') { %><p>Pagamento em ambiente de testes.</p><% } %>
+          <% if (pedido.producao_status !== 'cancelado' && !['pago','reembolsado'].includes(pedido.pagamento_status)) { %><a class="checkout-botao" href="/pedidos/<%= encodeURIComponent(pedido.numero) %>/pagar">Consultar ou realizar pagamento</a><% } %>
+        <% } %>
         <section class="checkout-reembolso">
           <h2>Reembolso</h2>
           <% if (reembolsoMensagem) { %><p role="status">Solicitação enviada para análise.</p><% } %>
           <% if (solicitacao) { %>
             <p>
-              <strong>Status da solicitação:</strong> <%= {pendente:'Em análise', aprovado:'Aprovada', recusado:'Recusada'}[solicitacao.status] %></p>
+              <strong>Status da solicitação:</strong> <%= {pendente:'Em análise', aprovado:'Aprovada', recusado:'Recusada', processando:'Processando estorno', falha:'Aguardando confirmação do estorno', concluido:'Reembolso confirmado', cancelado:'Cancelada'}[solicitacao.status] %></p>
             <p>
               <strong>Motivo:</strong> <%= solicitacao.motivo %></p>
             <% if (solicitacao.detalhes) { %><p><%= solicitacao.detalhes %></p><% } %>
             <a class="checkout-botao" href="/pedidos/<%= encodeURIComponent(pedido.numero) %>/reembolso">Acompanhar atendimento</a>
           <% } else if (chatReembolso) { %>
             <a class="checkout-botao" href="/pedidos/<%= encodeURIComponent(pedido.numero) %>?abrir_atendimento=1&amp;atendimento_id=<%= chatReembolso.id %>">Acompanhar atendimento</a>
-          <% } else if (['pago','aprovado'].includes(pedido.pagamento_status) && pedido.producao_status !== 'cancelado') { %>
+          <% } else if (pedido.pagamento_ambiente !== 'legado' && ['pago','aprovado'].includes(pedido.pagamento_status) && pedido.producao_status !== 'cancelado') { %>
             <button type="button" class="checkout-botao" id="abrirReembolso">Solicitar reembolso</button>
           <% } else { %><p>Não há solicitação de reembolso disponível para este pedido.</p><% } %>
           <% if (chatReembolso && (!solicitacao || solicitacao.status === 'pendente')) { %>

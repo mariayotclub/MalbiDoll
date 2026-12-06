@@ -7,6 +7,8 @@ import armarioRoutes from './routes/armarioRoutes.js';
 import atendimentoRoutes from './routes/atendimentoRoutes.js';
 import lojaRoutes from './routes/lojaRoutes.js';
 import checkoutRoutes from './routes/checkoutRoutes.js';
+import { ambiente } from './services/mercadoPagoService.js';
+import pagamentoRoutes, { webhookRouter } from './routes/pagamentoRoutes.js';
 import Loja from './models/lojaModel.js';
 import authRoutes from './routes/authRoutes.js';
 import session from 'express-session';
@@ -33,6 +35,7 @@ app.set('views', path.join(__dirname, 'views'));
 app.use(express.static(path.join(__dirname, 'public')));
 app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
+app.use(webhookRouter);
 
 if (!process.env.SESSION_SECRET || process.env.SESSION_SECRET.length < 32) throw new Error('Defina SESSION_SECRET com pelo menos 32 caracteres no .env');
 if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1);
@@ -44,10 +47,10 @@ app.use(async (req, res, next) => {
     if (req.usuario?.tipo !== 'admin') return next();
     try {
         const resultado = await pool.query(`SELECT
-            COUNT(*) FILTER (WHERE producao_status NOT IN ('enviado', 'entregue', 'cancelado'))::int AS pedidos,
+            COUNT(*) FILTER (WHERE pagamento_ambiente=$1 AND pagamento_status IN ('pago','aprovado') AND producao_status NOT IN ('enviado', 'entregue', 'cancelado'))::int AS pedidos,
             COUNT(*) FILTER (WHERE pagamento_status NOT IN ('pago', 'aprovado', 'cancelado', 'reembolsado'))::int AS pagamentos,
             COUNT(*) FILTER (WHERE producao_status = 'enviado')::int AS entregas
-            FROM pedidos`);
+            FROM pedidos`,[ambiente()]);
         const [denuncias, reembolsos, avaliacoesPendentes, atendimentoPendentes] = await Promise.all([
             pool.query("SELECT COUNT(*)::int AS total FROM denuncias_avaliacoes WHERE status = 'pendente'"),
             pool.query("SELECT COUNT(*)::int AS total FROM solicitacoes_reembolso WHERE status = 'pendente'"),
@@ -103,6 +106,7 @@ app.get('/sobre', (req, res) => {
 // Rotas da loja e administração
 app.use(lojaRoutes);
 app.use(checkoutRoutes);
+app.use(pagamentoRoutes);
 
 // Rotas do armário e personalização
 app.use(armarioRoutes);

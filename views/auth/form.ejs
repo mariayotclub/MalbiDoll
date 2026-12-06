@@ -86,8 +86,8 @@
               </small>
             <% } %>
           <% } %>
-          <% if (corpo==='login') { %>
-            <input type="hidden" name="retorno" value="<%= typeof retorno==='string'?retorno:'/perfil' %>">
+          <% if (corpo==='login' || corpo==='cadastro') { %>
+            <input type="hidden" name="retorno" value="<%= typeof retorno==='string'?retorno:'' %>">
           <% } %>
           <button class="contas-enviar" type="submit">
             <%= corpo==='cadastro'?'Criar conta':corpo==='login'?'Entrar':corpo==='recuperar'?'Enviar instruções':'Salvar nova senha' %>
@@ -97,14 +97,14 @@
           <% if (corpo==='login') { %>
             <p>
               Ainda não tem conta?
-              <a href="/cadastro">
+              <a href="/cadastro<%= typeof retorno === 'string' && retorno ? '?retorno=' + encodeURIComponent(retorno) : '' %>">
                 Sign in · Criar conta
               </a>
             </p>
           <% } else if (corpo==='cadastro') { %>
             <p>
               Já tem uma conta?
-              <a href="/login">
+              <a href="/login<%= typeof retorno === 'string' && retorno ? '?retorno=' + encodeURIComponent(retorno) : '' %>">
                 Log in · Entrar
               </a>
             </p>

@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head><%- include('../../components/lojaHead') %><link rel="stylesheet" href="/styles/checkout.css"><title>Pagamento | Malbi Doll</title></head>
+<body><%- include('../../components/cabecalho') %>
+<main class="checkout-main">
+  <h1>Pagamento do pedido</h1>
+  <section class="checkout-card" style="max-width:680px;margin:auto">
+    <p>Pedido <strong><%= pedido.numero %></strong></p>
+    <p>Total: <strong><%= Number(pedido.total).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}) %></strong></p>
+    <% if(pedido.pagamento_ambiente==='teste') { %><p>Ambiente de testes — use somente dados de teste.</p><% } %>
+    <% const podePagar = ['aguardando','recusado','cancelado','expirado'].includes(pedido.pagamento_status) && (!tentativa || ['recusado','cancelado','expirado'].includes(tentativa.status)); %>
+    <% if (pedido.pagamento_status==='pago') { %><h2>Obrigada pela sua compra!</h2><p>Pagamento confirmado.</p>
+    <% } else if (pedido.pagamento_status==='reembolsado') { %><h2>Reembolso confirmado</h2>
+    <% } else if (pedido.pagamento_status==='contestacao') { %><h2>Pagamento em contestação</h2><p>Entre em contato com o atendimento.</p>
+    <% } else if (!disponivel) { %><p>Pagamento indisponível neste ambiente.</p>
+    <% } else { %>
+      <% if(podePagar) { %><h2>Escolha como pagar</h2><div id="paymentBrick_container"></div>
+      <% } else { %><h2>Aguardando confirmação</h2><p>Atualize o status após realizar o pagamento. Não efetue outra cobrança enquanto houver uma tentativa em andamento.</p><div id="statusScreenBrick_container"></div><% } %>
+      <p id="pagamentoFeedback" role="status"></p>
+      <% if(tentativa) { %><form method="post" action="/pedidos/<%= encodeURIComponent(pedido.numero) %>/sincronizar-pagamento"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="checkout-botao" type="submit">Atualizar status</button></form><% } %>
+      <% if(podePagar) { %><form method="post" action="/pedidos/<%= encodeURIComponent(pedido.numero) %>/cancelar-pagamento"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button type="submit" class="checkout-botao" data-confirmacao="Cancelar o pedido e liberar as unidades reservadas?" data-confirmacao-titulo="Cancelar pedido?" data-confirmacao-acao="Cancelar pedido">Cancelar pedido</button></form><% } %>
+      <% if(podePagar || tentativa?.gateway_id) { %>
+      <div id="mpConfig" hidden data-key="<%= publicKey %>" data-amount="<%= pedido.total %>" data-numero="<%= pedido.numero %>" data-email="<%= pedido.cliente_email %>" data-id="<%= tentativa?.gateway_id || '' %>" data-pagar="<%= podePagar %>"></div>
+      <script src="https://sdk.mercadopago.com/js/v2" defer></script><script src="/scripts/pagamento.js" defer></script>
+      <% } %>
+    <% } %>
+    <a class="checkout-botao" href="/pedidos/<%= encodeURIComponent(pedido.numero) %>">Acompanhar pedido</a>
+  </section>
+</main><%- include('../../components/rodape') %><%- include('../../components/chatAtendimento') %>
+</body></html>

@@ -1,6 +1,11 @@
+import { seguroRetorno } from "../utils/retornoLogin.js";
+
 export function exigirLogin(req, res, next) {
     if (!req.session.usuarioId) {
-        return res.redirect('/login?retorno=' + encodeURIComponent(req.originalUrl));
+        const retorno = ['GET', 'HEAD'].includes(req.method)
+            ? seguroRetorno(req.originalUrl)
+            : '/perfil';
+        return res.redirect(303, '/login?retorno=' + encodeURIComponent(retorno));
     }
 
     next();

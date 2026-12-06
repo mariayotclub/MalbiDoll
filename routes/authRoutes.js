@@ -6,16 +6,20 @@ import multer from 'multer';
 import pool from '../config/database.js';
 import { Usuario } from '../models/usuarioModel.js';
 import { exigirLogin, csrf } from '../middlewares/acesso.js';
+import { seguroRetorno, destinoLogin, iniciarSessaoAutenticada } from '../utils/retornoLogin.js';
 const router = Router();
 const pagina = (res, titulo, corpo, erro = '') => res.render('auth/form', { titulo, corpo, erro });
-const seguroRetorno = (s) => typeof s === 'string' && s.startsWith('/') && !s.startsWith('//') && !s.includes('\\') ? s : '/perfil';
+const paginaAcesso = (req, res, titulo, corpo, erro = '') => {
+  const solicitado = req.method === 'POST' ? req.body?.retorno : req.query?.retorno;
+  return res.render('auth/form', { titulo, corpo, erro, retorno: seguroRetorno(solicitado, '') });
+};
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 2 * 1024 * 1024 } });
 function tipoFoto(b) { if (b?.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) return 'image/png'; if (b?.[0] === 255 && b?.[1] === 216 && b?.[2] === 255) return 'image/jpeg'; if (b?.toString('ascii', 0, 4) === 'RIFF' && b?.toString('ascii', 8, 12) === 'WEBP') return 'image/webp'; return null }
-router.get('/cadastro', (req, res) => pagina(res, 'Criar conta', 'cadastro'));
-router.post('/cadastro', async (req, res, next) => { try { const nome = String(req.body.nome || '').trim(), email = String(req.body.email || '').trim().toLowerCase(), senha = String(req.body.senha || ''); if (nome.length < 2 || nome.length > 100 || !/^\S+@\S+\.\S+$/.test(email) || email.length > 255 || senha.length < 8 || senha.length > 128) return pagina(res, 'Criar conta', 'cadastro', 'Confira os dados. A senha deve ter entre 8 e 128 caracteres.'); if (await Usuario.email(email)) return pagina(res, 'Criar conta', 'cadastro', 'Não foi possível cadastrar este e-mail.'); const u = await Usuario.criar(nome, email, await argon2.hash(senha, { type: argon2.argon2id })); req.session.regenerate(e => { if (e) return next(e); req.session.usuarioId = u.id; res.redirect('/perfil') }) } catch (e) { if (e.code === '23505') return pagina(res, 'Criar conta', 'cadastro', 'Não foi possível cadastrar este e-mail.'); next(e) } });
+router.get('/cadastro', (req, res) => paginaAcesso(req, res, 'Criar conta', 'cadastro'));
+router.post('/cadastro', async (req, res, next) => { try { const nome = String(req.body.nome || '').trim(), email = String(req.body.email || '').trim().toLowerCase(), senha = String(req.body.senha || ''); if (nome.length < 2 || nome.length > 100 || !/^\S+@\S+\.\S+$/.test(email) || email.length > 255 || senha.length < 8 || senha.length > 128) return paginaAcesso(req, res, 'Criar conta', 'cadastro', 'Confira os dados. A senha deve ter entre 8 e 128 caracteres.'); if (await Usuario.email(email)) return paginaAcesso(req, res, 'Criar conta', 'cadastro', 'Não foi possível cadastrar este e-mail.'); const u = await Usuario.criar(nome, email, await argon2.hash(senha, { type: argon2.argon2id })); iniciarSessaoAutenticada(req, res, next, u, destinoLogin(req)) } catch (e) { if (e.code === '23505') return paginaAcesso(req, res, 'Criar conta', 'cadastro', 'Não foi possível cadastrar este e-mail.'); next(e) } });
 router.get('/conta-bloqueada', async (req, res, next) => { try { if (!req.session.contaBloqueadaId) return res.redirect('/login'); const u = await Usuario.id(req.session.contaBloqueadaId); if (!u?.bloqueado_em) { delete req.session.contaBloqueadaId; return res.redirect('/login') } const nomes = { fraude: 'Suspeita de fraude', seguranca: 'Segurança da conta', abuso: 'Abuso da plataforma', conteudo: 'Conteúdo inadequado', termos: 'Violação dos termos', solicitacao: 'Solicitação do cliente' }; res.status(403).render('auth/bloqueada', { motivo: nomes[u.bloqueio_motivo] || u.bloqueio_motivo || 'Bloqueio administrativo', detalhes: u.bloqueio_detalhes || '' }) } catch (e) { next(e) } });
-router.get('/login', (req, res) => pagina(res, 'Entrar', 'login'));
-router.post('/login', async (req, res, next) => { try { const email = String(req.body.email || '').trim().toLowerCase(), senha = String(req.body.senha || ''); const u = await Usuario.email(email); if (!u || !(await argon2.verify(u.senha_hash, senha))) return pagina(res, 'Entrar', 'login', 'E-mail ou senha inválidos.'); if (u.bloqueado_em) { req.session.contaBloqueadaId = u.id; return res.redirect('/conta-bloqueada'); } delete req.session.contaBloqueadaId; req.session.regenerate(e => { if (e) return next(e); req.session.usuarioId = u.id; res.redirect(seguroRetorno(req.body.retorno || (u.tipo === 'admin' ? '/admin' : '/perfil'))) }) } catch (e) { next(e) } });
+router.get('/login', (req, res) => paginaAcesso(req, res, 'Entrar', 'login'));
+router.post('/login', async (req, res, next) => { try { const email = String(req.body.email || '').trim().toLowerCase(), senha = String(req.body.senha || ''); const u = await Usuario.email(email); if (!u || !(await argon2.verify(u.senha_hash, senha))) return paginaAcesso(req, res, 'Entrar', 'login', 'E-mail ou senha inválidos.'); if (u.bloqueado_em) { req.session.contaBloqueadaId = u.id; return res.redirect('/conta-bloqueada'); } delete req.session.contaBloqueadaId; iniciarSessaoAutenticada(req, res, next, u, seguroRetorno(req.body.retorno, u.tipo === 'admin' ? '/admin' : '/perfil')) } catch (e) { next(e) } });
 router.post('/logout', (req, res, next) => req.session.destroy(e => e ? next(e) : res.redirect('/')));
 router.get('/perfil', (req, res) => res.redirect('/?perfil=abrir'));
 router.get('/usuarios/:id/foto', async (req, res, next) => { try { const u = await Usuario.foto(Number(req.params.id)); if (!u?.foto) return res.sendStatus(404); res.set('Content-Type', u.foto_tipo); res.set('X-Content-Type-Options', 'nosniff'); res.send(u.foto) } catch (e) { next(e) } });
@@ -41,19 +45,7 @@ router.post('/perfil/dados', exigirLogin, async (req, res, next) => {
     next(erro);
   }
 });
-router.post('/perfil/carteira', exigirLogin, (req, res) => {
-  const bandeira = String(req.body.bandeira || '');
-  const final = String(req.body.final || '');
-  if (!['Visa', 'Mastercard', 'Elo', 'Outra'].includes(bandeira) || !/^\d{4}$/.test(final)) {
-    return voltar(res, 'Informe a bandeira e os últimos quatro dígitos.');
-  }
-  const cartoes = (req.session.cartoesTeste || []).filter(c => c.usuarioId === req.usuario.id);
-  if (cartoes.length >= 5) return voltar(res, 'Limite de cartões demonstrativos atingido.');
-  req.session.cartoesTeste = [...(req.session.cartoesTeste || []), {
-    id: crypto.randomUUID(), usuarioId: req.usuario.id, bandeira, final
-  }];
-  return voltar(res, 'Cartão demonstrativo adicionado.');
-});
+router.post('/perfil/carteira', exigirLogin, (req, res) => voltar(res, 'Cartões salvos indisponíveis.'));
 router.post('/perfil/carteira/:id/excluir', exigirLogin, (req, res) => {
   req.session.cartoesTeste = (req.session.cartoesTeste || []).filter(c =>
     c.usuarioId !== req.usuario.id || c.id !== req.params.id

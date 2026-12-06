@@ -161,7 +161,7 @@ router.post('/api/atendimentos/:id/reembolso', exigirLogin, guard, receberFotos,
   try {
     await client.query('BEGIN');
     const { rows: [pedido] } = await client.query('SELECT * FROM pedidos WHERE id=$1 AND usuario_id=$2 FOR UPDATE', [req.atendimento.pedido_id, req.usuario.id]);
-    if (!pedido || !['pago', 'aprovado'].includes(pedido.pagamento_status) || pedido.producao_status === 'cancelado') {
+    if (!pedido || pedido.pagamento_ambiente === 'legado' || !['pago', 'aprovado'].includes(pedido.pagamento_status) || pedido.producao_status === 'cancelado') {
       await client.query('ROLLBACK');
       return res.status(409).json({ erro: 'Pedido não elegível.' });
     }

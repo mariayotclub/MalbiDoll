@@ -107,13 +107,8 @@
             </section>
             <section class="checkout-card">
               <h2>Forma de pagamento</h2>
-              <p>Pagamento simulado para testes. Nenhum valor será cobrado.</p>
-              <label class="checkout-opcao">
-              <input form="formComprar" type="radio" name="pagamento" value="pix" required> Pix</label>
-              <label class="checkout-opcao">
-              <input form="formComprar" type="radio" name="pagamento" value="cartao"> Cartão de crédito</label>
-              <label class="checkout-opcao">
-              <input form="formComprar" type="radio" name="pagamento" value="boleto"> Boleto</label>
+              <p>Pix, cartão de crédito ou boleto pelo Mercado Pago, na próxima etapa.</p>
+              <% if (!disponivel) { %><p class="checkout-erro">Pagamento indisponível no momento.</p><% } else if (ambientePagamento === 'teste') { %><p>Ambiente de testes — utilize apenas os dados de teste do Mercado Pago.</p><% } %>
             </section>
             <section class="checkout-card">
               <h2>Frete</h2>
@@ -140,25 +135,27 @@
             </div>
             <form id="formComprar" action="/checkout/comprar" method="post">
               <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-              <button type="submit" class="checkout-botao">Simular compra</button>
+              <input type="hidden" name="checkout_chave" value="<%= checkoutChave %>">
+              <button type="submit" class="checkout-botao" <%= disponivel ? "" : "disabled" %>>Continuar para pagamento</button>
             </form>
-            <p class="checkout-nota">Compra demonstrativa, sem cobrança ou envio de e-mail.</p>
+            <p class="checkout-nota">O pedido só será preparado após a confirmação do pagamento.</p>
           </aside>
         </div>
         <script>
           const formComprar = document.getElementById("formComprar");
           formComprar.addEventListener("submit", event => {
-          for (const nome of ["endereco_id", "pagamento", "frete"]) {
+          for (const nome of ["endereco_id", "frete"]) {
           const escolhido = document.querySelector(`input[name="${nome}"]:checked`);
           if (!escolhido) {
           event.preventDefault();
-          alert("Selecione o endereço, a forma de pagamento e o frete.");
+          formComprar.querySelector("button").focus();
           return;
           }
           // Os controles com form="formComprar" já são enviados pelo navegador.
           // Não criar campos ocultos duplicados.
 
           }
+          formComprar.querySelector("button").disabled = true;
           });
           const subtotal = <%- JSON.stringify(itens.reduce((total, item) => total + item.preco, 0)) %>;
           document.querySelectorAll('input[name="frete"]').forEach(campo => {
