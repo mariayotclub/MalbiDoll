@@ -2,12 +2,15 @@ import { Router } from 'express';
 import crypto from 'node:crypto';
 import pool from '../config/database.js';
 import { exigirLogin, exigirAdmin, csrf } from '../middlewares/acesso.js';
-import { ambiente, configurado, mp, assinaturaValida, conferirConta } from '../services/mercadoPagoService.js';
+import { ambiente, configurado, mp, assinaturaValida, conferirConta, problemasConfiguracao } from '../services/mercadoPagoService.js';
 import { transacao, erroCliente, atualizarPagamento, sincronizar, cancelarPedido } from '../services/pagamentoService.js';
 const router = Router();
 export const webhookRouter = Router();
 webhookRouter.post('/webhooks/mercadopago', async (req,res) => {
-  if (!configurado()) return res.sendStatus(503);
+  if (!configurado()) {
+    console.error(problemasConfiguracao());
+    return res.sendStatus(503);
+  }
   const id = req.query['data.id'];
   if (typeof id !== 'string' || !assinaturaValida({id, signature:req.get('x-signature'),requestId:req.get('x-request-id')})) return res.sendStatus(401);
   if ((req.query.type || req.body?.type) !== 'payment') return res.sendStatus(200);
