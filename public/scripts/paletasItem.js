@@ -3,7 +3,7 @@ export const LIMITE_GRUPOS = 40;
 export const LIMITE_CORES = 40;
 export const hexValido = cor => typeof cor === 'string' && /^#[0-9a-f]{6}$/i.test(cor);
 
-// Paletas antigas (lista de HEX) representam a primeira camada colorida.
+// Paletas antigas (lista de HEX) representam a Cor 1, vinculada ao primeiro path.
 export function normalizarPaletas(valor) {
   if (!Array.isArray(valor)) throw new Error('Paleta de cores inválida.');
   const grupos = valor.length && valor.every(c => typeof c === 'string') ? [valor] : valor;
@@ -38,8 +38,8 @@ export function aplicarCores(svg, selecao) {
   const paths = svg.querySelectorAll('path');
   selecao.forEach((escolha, indice) => {
     const cor = escolha ?? COR_PADRAO;
-    if (!hexValido(cor) || !paths[indice + 1]) return;
-    paths[indice + 1].setAttribute('fill', cor);
-    paths[indice + 1].style.setProperty('fill', cor, 'important');
+    if (!hexValido(cor) || !paths[indice]) return;
+    paths[indice].setAttribute('fill', cor);
+    paths[indice].style.setProperty('fill', cor, 'important');
   });
 }

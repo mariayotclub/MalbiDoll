@@ -1,0 +1,109 @@
+/* Somente a categoria Corpo usa o carrossel. As demais mantêm a grade. */
+.bodyPersonalizar .quadrado .display-corpos {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 8px;
+  overflow: auto;
+  overflow-x: hidden;
+  padding: 6px;
+}
+.corpos-filtros, .corpos-navegacao {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+.corpos-filtros {
+  overflow-x: auto;
+  padding: 3px;
+  scrollbar-width: thin;
+}
+.corpos-filtros button, .corpos-navegacao button {
+  font: inherit;
+  font-size: 12px;
+  color: var(--verde);
+  border: 1px solid var(--rosa-terroso);
+  background: var(--creme);
+  border-radius: 10px;
+  padding: 7px 10px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.corpos-filtros button[aria-pressed="true"] {
+  background: var(--verde);
+  border-color: var(--verde);
+  color: var(--creme);
+  font-weight: 600;
+}
+.corpos-navegacao { justify-content: center; }
+.corpos-navegacao button {
+  font-size: 25px;
+  line-height: 1;
+  width: 36px;
+  height: 34px;
+  padding: 0;
+}
+.corpos-navegacao button:disabled { opacity: .35; cursor: default; }
+.corpos-filtros button:focus-visible, .corpos-navegacao button:focus-visible {
+  outline: 2px solid var(--verde);
+  outline-offset: 2px;
+}
+.corpos-contagem { font-size: 12px; color: var(--verde); text-align: center; min-width: 75px; }
+.corpos-carrossel {
+  --corpos-gap: 10px;
+  display: flex;
+  flex: 1 0 120px;
+  min-height: 120px;
+  align-items: stretch;
+  gap: var(--corpos-gap);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: thin;
+  padding: 5px;
+  box-sizing: border-box;
+}
+.bodyPersonalizar .quadrado .corpos-carrossel > .item-card {
+  flex: 0 0 calc((100% - 2 * var(--corpos-gap)) / 3);
+  width: auto;
+  min-width: 0;
+  height: auto;
+  min-height: 0;
+  scroll-snap-align: start;
+  scroll-margin-inline: 5px;
+  gap: 5px;
+  padding: 5px;
+}
+.corpos-carrossel > .item-card .svg-wrapper {
+  flex: 1 1 0;
+  height: auto;
+  min-height: 0;
+}
+.corpos-carrossel > .item-card .svg-wrapper img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.corpos-carrossel > .item-card .item-info { margin: 0; min-width: 0; }
+.bodyPersonalizar .quadrado .corpos-carrossel > .item-card[hidden],
+.corpos-vazio[hidden] { display: none; }
+.corpos-vazio {
+  align-self: center;
+  width: 100%;
+  text-align: center;
+  color: var(--texto);
+  font-size: 13px;
+}
+.bodyPersonalizar .quadrado .display-corpos > .btn-card-add {
+  flex: 0 0 auto;
+  width: 100%;
+  height: 34px;
+  font-size: 24px;
+}
+@media (max-width: 600px) {
+  .corpos-carrossel { --corpos-gap: 5px; }
+  .bodyPersonalizar .quadrado .corpos-carrossel > .item-card { padding: 3px; }
+}

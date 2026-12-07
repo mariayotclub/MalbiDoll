@@ -5,7 +5,7 @@ export function validarPaletaSvg(paletas, imagem, nome = 'Item') {
   if (!paletas.length) return;
   const dom = new JSDOM(imagem, { contentType: 'image/svg+xml' });
   try {
-    const quantidade = Math.max(0, dom.window.document.querySelectorAll('path').length - 1);
+    const quantidade = dom.window.document.querySelectorAll('path').length;
     if (paletas.length > quantidade) {
       throw new Error(`${nome}: o SVG permite somente ${quantidade} categorias de cor. Ajuste o SVG ou a paleta compartilhada.`);
     }

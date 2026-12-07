@@ -122,6 +122,9 @@
         return { catId: null, subId: null };
     }
 
+    const tamanhosFiltro = typeof tamanhosCorpo !== 'undefined' ? tamanhosCorpo : [];
+    const possuiCorposSemTamanho = itens.some(item => item.categoria_nome === 'Corpo' && item.tamanho_corpo_id == null);
+
     const traducoesSubcat = {};
 
     abas.forEach(aba => {
@@ -157,6 +160,7 @@
     <link rel="stylesheet" href="/styles/style.css">
     <link rel="stylesheet" href="/styles/temaArmario.css">
     <link rel="stylesheet" href="/styles/editorItem.css">
+    <link rel="stylesheet" href="/styles/carrosselCorpos.css">
     <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" defer></script>
     <% if (admin) { %>
     <script src="/scripts/temaEscuro.js" defer>
@@ -166,6 +170,7 @@
 <% } %>
     <script src="/scripts/trocarCat.js" defer>
     </script>
+    <script src="/scripts/carrosselCorpos.js" defer></script>
     <script type="module" src="/scripts/personalizaCorpo.js"></script>
     <% if (admin) { %>
     <link
@@ -274,11 +279,24 @@
                         item => String(item.subcategoria_id) === String(info.subId)
                     );
                 %>
-        <div class="displayItens" id="cat<%= id %>">
+        <div class="displayItens<%= aba.id === 'Corpo' ? ' display-corpos' : '' %>" id="cat<%= id %>">
+          <% if (aba.id === 'Corpo') { %>
+          <div class="corpos-filtros" role="group" aria-label="Filtrar corpos por tamanho">
+            <button type="button" data-filtro-tamanho="todos" aria-pressed="true">Todos</button>
+            <% tamanhosFiltro.forEach(tamanho => { %>
+            <button type="button" data-filtro-tamanho="<%= tamanho.id %>" aria-pressed="false"><%= tamanho.nome %></button>
+            <% }) %>
+            <% if (possuiCorposSemTamanho) { %>
+            <button type="button" data-filtro-tamanho="sem-tamanho" aria-pressed="false">Sem tamanho</button>
+            <% } %>
+          </div>
+          <div class="corpos-carrossel" id="carrossel-<%= id %>" role="region" aria-label="Corpos: <%= nomeExibido %>">
+          <% } %>
           <% itensSubcategoria.forEach(item => { %>
           <div class="item-card" tabindex="0"
                                 data-id="<%= item.id %>"
                                 data-categoria="<%= aba.id %>"
+                                <% if (aba.id === 'Corpo') { %>data-tamanho-corpo-id="<%= item.tamanho_corpo_id ?? '' %>"<% } %>
                                 data-subcategoria="<%= nomeBanco %>"
                                 data-zindex="<%= item.z_index %>"
                                 data-preco="<%= Number(item.preco) || 0 %>"
@@ -319,7 +337,9 @@
             </button>
             <% } %>
             <div class="svg-wrapper">
-              <% if (item.miniatura) { %>
+              <% if (aba.id === 'Corpo') { %>
+              <img src="/api/itens/<%= item.id %>/svg" alt="<%= item.nome %>" loading="lazy" decoding="async">
+              <% } else if (item.miniatura) { %>
               <img src="<%= item.miniatura %>" alt="<%= item.nome %>" style="width:100%;height:100%;object-fit:contain;">
               <% } else { %>
               <span>
@@ -338,6 +358,15 @@
             </div>
           </div>
           <% }) %>
+          <% if (aba.id === 'Corpo') { %>
+            <p class="corpos-vazio" role="status" hidden>Nenhum corpo disponível para este tamanho.</p>
+          </div>
+          <div class="corpos-navegacao" role="group" aria-label="Navegação dos corpos">
+            <button type="button" data-direcao-corpos="-1" aria-label="Corpos anteriores" aria-controls="carrossel-<%= id %>" disabled>‹</button>
+            <span class="corpos-contagem" aria-live="polite"></span>
+            <button type="button" data-direcao-corpos="1" aria-label="Próximos corpos" aria-controls="carrossel-<%= id %>" disabled>›</button>
+          </div>
+          <% } %>
           <% if (admin) { %>
           <button
                                 type="button"
@@ -345,6 +374,7 @@
                                 data-categoria-id="<%= info.catId %>"
                                 data-subcategoria-id="<%= info.subId %>"
                                 title="Adicionar item"
+                                aria-label="Adicionar item"
                             >
             +
           </button>

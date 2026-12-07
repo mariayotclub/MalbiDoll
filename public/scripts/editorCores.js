@@ -36,7 +36,7 @@ for (const editor of document.querySelectorAll('[data-editor-cores]')) {
       const cabecalho = document.createElement('div');
       cabecalho.className = 'cores-cabecalho';
       const titulo = document.createElement('strong');
-      titulo.textContent = `Cor ${i + 1} · path ${i + 2}`;
+      titulo.textContent = `Cor ${i + 1} · path ${i + 1}`;
       const adicionar = botao('+', `Adicionar opção à Cor ${i + 1}`, () => {
         marcarAlteracao();
         grupo.push('#FFFFFF');

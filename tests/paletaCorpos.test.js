@@ -18,7 +18,8 @@ test('migração reúne paletas antigas e novas por camada, sem duplicatas', () 
   ]), [['#ABCDEF', '#000000'], ['#FF0000']]);
   assert.throws(() => unirPaletasCorpos([{ cores: [['red']] }]));
   assert.doesNotThrow(() => validarPaletaSvg([['#FFFFFF']], svgCurto));
-  assert.throws(() => validarPaletaSvg([['#FFFFFF'], ['#000000']], svgCurto, 'Modelo B'), /Modelo B/);
+  assert.doesNotThrow(() => validarPaletaSvg([['#FFFFFF'], ['#000000']], svgCurto));
+  assert.throws(() => validarPaletaSvg([['#FFFFFF'], ['#000000'], ['#FF0000']], svgCurto, 'Modelo B'), /Modelo B/);
 });
 
 test('CRUD usa paleta central, herda no cadastro e reverte atualização incompatível', async () => {
@@ -65,7 +66,7 @@ test('CRUD usa paleta central, herda no cadastro e reverte atualização incompa
     assert.deepEqual(paleta, [['#AABBCC']]);
     outroSvg = svgCurto;
     await assert.rejects(ItemModel.atualizarItem(5, {
-      ...dados, cores: [['#FF0000'], ['#00FF00']], coresAlteradas: true
+      ...dados, cores: [['#FF0000'], ['#00FF00'], ['#0000FF']], coresAlteradas: true
     }), /Outro corpo/);
     assert.equal(comandos.at(-1), 'ROLLBACK');
     assert.deepEqual(paleta, [['#AABBCC']]);

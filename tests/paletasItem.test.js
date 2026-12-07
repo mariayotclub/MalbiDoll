@@ -27,15 +27,18 @@ test('valida seleção por categoria e não aceita cor de outro grupo', () => {
   assert.throws(() => validarSelecao(paletas, ['#FFFFFF']));
 });
 
-test('colore o segundo, terceiro e quarto path sem alterar contorno ou geometria', () => {
+test('colore o primeiro, segundo e terceiro path sem alterar stroke ou geometria', () => {
   const dom = new JSDOM(svgTexto, { contentType: 'image/svg+xml' });
   const svg = dom.window.document.documentElement;
   const paths = svg.querySelectorAll('path');
-  paths[1].setAttribute('d', 'M0 0L2 2');
+  paths[0].setAttribute('d', 'M0 0L2 2');
+  paths[0].setAttribute('stroke', '#111111');
+  paths[0].classList.add('line');
   aplicarCores(svg, ['#FF0000', '#00FF00', '#0000FF']);
-  assert.deepEqual([...paths].map(p => p.getAttribute('fill')), ['#123456', '#FF0000', '#00FF00', '#0000FF']);
-  assert.equal(paths[1].getAttribute('d'), 'M0 0L2 2');
-  assert.equal(paths[1].style.getPropertyPriority('fill'), 'important');
+  assert.deepEqual([...paths].map(p => p.getAttribute('fill')), ['#FF0000', '#00FF00', '#0000FF', '#CCCCCC']);
+  assert.equal(paths[0].getAttribute('d'), 'M0 0L2 2');
+  assert.equal(paths[0].getAttribute('stroke'), '#111111');
+  assert.equal(paths[0].style.getPropertyPriority('fill'), 'important');
   dom.window.close();
 });
 
@@ -44,11 +47,28 @@ test('aplica cinza só às camadas configuradas sem seleção e preserva os dema
   const svg = dom.window.document.documentElement;
   aplicarCores(svg, coresIniciais([['#FF0000'], ['#00FF00']]));
   assert.deepEqual([...svg.querySelectorAll('path')].map(p => p.getAttribute('fill')),
-    ['#123456', '#808080', '#808080', '#CCCCCC']);
+    ['#808080', '#808080', '#BBBBBB', '#CCCCCC']);
   aplicarCores(svg, ['#FF0000', null]);
   assert.deepEqual([...svg.querySelectorAll('path')].map(p => p.getAttribute('fill')),
-    ['#123456', '#FF0000', '#808080', '#CCCCCC']);
+    ['#FF0000', '#808080', '#BBBBBB', '#CCCCCC']);
   dom.window.close();
+});
+
+test('um SVG de path único aceita a Cor 1 e todos os paths podem ser coloridos', () => {
+  const dom = new JSDOM('<svg xmlns="http://www.w3.org/2000/svg"><path fill="#123456"/></svg>', { contentType: 'image/svg+xml' });
+  try {
+    const svg = dom.window.document.documentElement;
+    aplicarCores(svg, coresIniciais([['#FF0000']]));
+    assert.equal(svg.querySelector('path').getAttribute('fill'), '#808080');
+    aplicarCores(svg, ['#FF0000']);
+    assert.equal(svg.querySelector('path').getAttribute('fill'), '#FF0000');
+  } finally { dom.window.close(); }
+  const completo = new JSDOM(svgTexto, { contentType: 'image/svg+xml' });
+  try {
+    const svg = completo.window.document.documentElement;
+    aplicarCores(svg, ['#111111', '#222222', '#333333', '#444444']);
+    assert.deepEqual([...svg.querySelectorAll('path')].map(p => p.getAttribute('fill')), ['#111111', '#222222', '#333333', '#444444']);
+  } finally { completo.window.close(); }
 });
 
 test('compila templates modificados e o componente compartilhado', () => {
@@ -73,6 +93,7 @@ test('editor adiciona categorias, sincroniza HEX e restaura paletas de edição'
     document.querySelector('[data-adicionar-grupo]').click();
     document.querySelector('[data-adicionar-grupo]').click();
     assert.deepEqual(JSON.parse(campo.value), [['#FFFFFF'], ['#FFFFFF']]);
+    assert.deepEqual([...document.querySelectorAll('.editor-cor-grupo strong')].map(t => t.textContent), ['Cor 1 · path 1', 'Cor 2 · path 2']);
     const codigo = document.querySelector('input[type="text"]');
     codigo.value = '#ff0000';
     codigo.dispatchEvent(new window.Event('input'));
@@ -139,18 +160,18 @@ test('armário mantém as cores por peça, reaplica ao trocar corpo e envia a se
   try {
     await import('../public/scripts/personalizaCorpo.js');
     await aguardar();
-    assert.equal(document.querySelector('#svgBase path:nth-of-type(1)').getAttribute('fill'), '#123456');
+    assert.equal(document.querySelector('#svgBase path:nth-of-type(1)').getAttribute('fill'), '#808080');
     document.querySelector('.cores-armario-numero').click();
     document.querySelectorAll('.cores-armario-amostra')[1].click();
     await escolher(2);
     assert.equal(document.querySelector('#coresArmario').hidden, false);
     assert.equal(document.querySelectorAll('.cores-armario-numero').length, 2);
-    assert.deepEqual(preenchimentosCamisa(), ['#123456', '#808080', '#808080', '#CCCCCC']);
+    assert.deepEqual(preenchimentosCamisa(), ['#808080', '#808080', '#BBBBBB', '#CCCCCC']);
     document.querySelectorAll('.cores-armario-numero')[0].click();
     assert.equal(document.querySelectorAll('.cores-armario-amostra').length, 5);
     assert.equal(document.querySelectorAll('.cores-armario-amostra[aria-pressed="true"]').length, 0);
     document.querySelectorAll('.cores-armario-amostra')[1].click();
-    assert.deepEqual(preenchimentosCamisa(), ['#123456', '#00FF00', '#808080', '#CCCCCC']);
+    assert.deepEqual(preenchimentosCamisa(), ['#00FF00', '#808080', '#BBBBBB', '#CCCCCC']);
     document.querySelector('.item-card[data-id="3"]').click();
     assert.equal(document.querySelector('#coresArmario').hidden, true);
     assert.equal(document.querySelectorAll('.cores-armario-amostra').length, 0);
@@ -162,8 +183,8 @@ test('armário mantém as cores por peça, reaplica ao trocar corpo e envia a se
     seletor.dispatchEvent(new window.Event('change'));
     assert.equal(document.querySelectorAll('.cores-armario-numero').length, 2);
     await escolher(4);
-    assert.equal(document.querySelectorAll('#svgBase path')[1].getAttribute('fill'), '#995533');
-    assert.deepEqual(preenchimentosCamisa(), ['#123456', '#00FF00', '#808080', '#CCCCCC']);
+    assert.equal(document.querySelectorAll('#svgBase path')[0].getAttribute('fill'), '#995533');
+    assert.deepEqual(preenchimentosCamisa(), ['#00FF00', '#808080', '#BBBBBB', '#CCCCCC']);
     document.querySelector('#finalizarPersonalizacao').click();
     await aguardar();
     assert.equal(document.querySelector('#coresArmario').hidden, false);
@@ -175,7 +196,7 @@ test('armário mantém as cores por peça, reaplica ao trocar corpo e envia a se
     await escolher(2);
     assert.equal(document.querySelector('#pecaCores').value, '2');
     assert.equal(card(2).querySelector('.btn-remover-armario').hidden, false);
-    assert.deepEqual(preenchimentosCamisa(), ['#123456', '#00FF00', '#808080', '#CCCCCC']);
+    assert.deepEqual(preenchimentosCamisa(), ['#00FF00', '#808080', '#BBBBBB', '#CCCCCC']);
     document.querySelector('.cores-armario-numero').click();
     await escolher(2);
     assert.equal(document.querySelector('#opcoesCores').hidden, false);
@@ -199,25 +220,25 @@ test('armário mantém as cores por peça, reaplica ao trocar corpo e envia a se
     await aguardar();
     assert.equal(document.querySelector('#pecaCores').value, '2');
     assert.equal(document.querySelectorAll('.cores-armario-numero').length, 2);
-    assert.deepEqual(preenchimentosCamisa(), ['#123456', '#00FF00', '#808080', '#CCCCCC']);
+    assert.deepEqual(preenchimentosCamisa(), ['#00FF00', '#808080', '#BBBBBB', '#CCCCCC']);
     // Substituição na mesma subcategoria não perde a escolha da camisa anterior.
     await escolher(5);
     assert.equal(card(2).querySelector('.btn-remover-armario').hidden, true);
     assert.equal(card(5).querySelector('.btn-remover-armario').hidden, false);
-    assert.deepEqual(preenchimentosCamisa(), ['#123456', '#808080', '#BBBBBB', '#CCCCCC']);
+    assert.deepEqual(preenchimentosCamisa(), ['#808080', '#AAAAAA', '#BBBBBB', '#CCCCCC']);
     await escolher(2);
-    assert.deepEqual(preenchimentosCamisa(), ['#123456', '#00FF00', '#808080', '#CCCCCC']);
+    assert.deepEqual(preenchimentosCamisa(), ['#00FF00', '#808080', '#BBBBBB', '#CCCCCC']);
     document.querySelectorAll('.cores-armario-numero')[0].click();
     assert.equal(document.querySelectorAll('.cores-armario-amostra[aria-pressed="true"]').length, 1);
     document.querySelectorAll('.cores-armario-amostra')[0].click();
     await escolher(5);
     await escolher(2);
-    assert.deepEqual(preenchimentosCamisa(), ['#123456', '#FF0000', '#808080', '#CCCCCC']);
+    assert.deepEqual(preenchimentosCamisa(), ['#FF0000', '#808080', '#BBBBBB', '#CCCCCC']);
     await escolher(4);
     assert.equal(document.querySelector('#pecaCores').value, '4');
     assert.equal(document.querySelectorAll('.cores-armario-numero').length, 1);
     assert.equal(document.querySelector('#opcoesCores').hidden, true);
-    assert.equal(document.querySelectorAll('#svgBase path')[1].getAttribute('fill'), '#995533');
+    assert.equal(document.querySelectorAll('#svgBase path')[0].getAttribute('fill'), '#995533');
     await escolher(2);
     assert.equal(document.querySelector('#pecaCores').value, '2');
     assert.equal(document.querySelectorAll('.cores-armario-numero').length, 2);
@@ -236,7 +257,7 @@ test('armário mantém as cores por peça, reaplica ao trocar corpo e envia a se
     await import('../public/scripts/personalizaCorpo.js?reload');
     await aguardar();
     await escolher(2);
-    assert.deepEqual(preenchimentosCamisa(), ['#123456', '#808080', '#808080', '#CCCCCC']);
+    assert.deepEqual(preenchimentosCamisa(), ['#808080', '#808080', '#BBBBBB', '#CCCCCC']);
   } finally {
     for (const [nome, valor] of originais) {
       if (valor === undefined) delete globalThis[nome];

@@ -35,6 +35,7 @@ function trocarsubCat(botaoClick) {
   const abaSubcategoria = document.getElementById("cat" + subcatAtual);
   if (abaSubcategoria) {
     abaSubcategoria.style.display = "flex";
+    document.dispatchEvent(new CustomEvent("malbi:subcategoria-alterada", { detail: abaSubcategoria }));
   }
 
   // NOVA LÓGICA DO SUBTÍTULO: Ler o 'data-nome' do botão e atualizar na tela

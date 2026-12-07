@@ -21,7 +21,7 @@ const opcoesCores = document.getElementById('opcoesCores');
 function lerPaletas(card, svg) {
   try {
     const paletas = normalizarPaletas(JSON.parse(card?.dataset.cores || '[]'));
-    return paletas.slice(0, Math.max(0, svg.querySelectorAll('path').length - 1));
+    return paletas.slice(0, svg.querySelectorAll('path').length);
   } catch { return []; }
 }
 
