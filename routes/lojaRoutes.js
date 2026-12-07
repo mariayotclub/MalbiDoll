@@ -711,6 +711,25 @@ router.post('/admin/entregas/:id/entregue', csrf, async (req, res, next) => {
   } catch (erro) { next(erro); }
 });
 
+router.get('/admin/estoque', async (req,res,next)=>{
+  try {
+    const busca=typeof req.query.busca==='string'?req.query.busca.slice(0,120):'';
+    const filtro=['todos','disponivel','baixo','esgotado'].includes(req.query.filtro)?req.query.filtro:'todos';
+    const produtos=(await pool.query('SELECT id,nome,ativo,estoque,estoque_reservado,estoque_fisico,estoque_minimo FROM bonecas_np ORDER BY nome,id')).rows;
+    const resumo={livre:produtos.reduce((a,b)=>a+b.estoque,0),reservado:produtos.reduce((a,b)=>a+b.estoque_reservado,0),baixo:produtos.filter(b=>b.estoque>0&&b.estoque<=b.estoque_minimo).length,esgotado:produtos.filter(b=>b.estoque===0).length};
+    const visiveis=produtos.filter(b=>b.nome.toLocaleLowerCase('pt-BR').includes(busca.toLocaleLowerCase('pt-BR')) && (filtro==='todos'||(filtro==='disponivel'&&b.estoque>0)||(filtro==='baixo'&&b.estoque>0&&b.estoque<=b.estoque_minimo)||(filtro==='esgotado'&&b.estoque===0)));
+    const historico=(await pool.query('SELECT * FROM movimentacoes_estoque ORDER BY id DESC LIMIT 100')).rows;
+    res.render('admin/estoque',{produtos:visiveis,resumo,historico,busca,filtro,mensagem:req.query.msg==='ok'?'Estoque atualizado.':req.query.msg==='conflito'?'Saldo alterado ou insuficiente. Confira os valores e tente novamente.':''});
+  }catch(e){next(e);}
+});
+router.post('/admin/estoque/:id',csrf,async(req,res,next)=>{
+  try {
+    const id=numero(req.params.id), delta=Number(req.body.delta), minimo=Number(req.body.minimo), saldo=Number(req.body.saldo), minimoAnterior=Number(req.body.minimo_anterior);
+    if(!id || !/^-?\d+$/.test(String(req.body.delta)) || !/^\d+$/.test(String(req.body.minimo)) || !Number.isSafeInteger(delta)||Math.abs(delta)>2147483647||!Number.isSafeInteger(minimo)||minimo>2147483647||!/^\d+$/.test(String(req.body.saldo))||!/^\d+$/.test(String(req.body.minimo_anterior))||!Number.isInteger(saldo)||saldo>2147483647||!Number.isInteger(minimoAnterior)||minimoAnterior>2147483647) return res.sendStatus(400);
+    const q=await pool.query('UPDATE bonecas_np SET estoque=(estoque::bigint+$2::bigint)::int, estoque_minimo=$3 WHERE id=$1 AND estoque=$4 AND estoque_minimo=$5 AND estoque::bigint+$2::bigint BETWEEN 0 AND 2147483647 RETURNING id',[id,delta,minimo,saldo,minimoAnterior]);
+    res.redirect('/admin/estoque?msg='+(q.rowCount?'ok':'conflito'));
+  }catch(e){next(e);}
+});
 router.get('/admin/bonecas', async (req, res) => {
   try {
     render(res, 'admin/bonecas', {
@@ -796,10 +815,12 @@ router.get('/api/bonecas/:id', async (req, res) => {
     const boneca = id && await Loja.obter(id);
     if (!boneca || !boneca.ativo) return res.sendStatus(404);
 
+    res.set('Cache-Control','no-store');
     res.json({
       id: boneca.id,
       nome: boneca.nome,
       preco: Number(boneca.preco),
+      estoque: boneca.estoque,
       imagem: `/bonecas/${boneca.id}/imagem`
     });
   } catch (falha) {

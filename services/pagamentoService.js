@@ -1,3 +1,4 @@
+import { movimentarEstoque } from './estoqueService.js';
 import pool from '../config/database.js';
 import crypto from 'node:crypto';
 import { ambiente, mp, conferirPagamento, statusInterno, centavos } from './mercadoPagoService.js';
@@ -7,16 +8,9 @@ export async function transacao(fn) {
   catch(e) { await c.query('ROLLBACK'); throw e; } finally { c.release(); }
 }
 export const erroCliente = (msg, code = 409) => Object.assign(new Error(msg), {publico: true, code});
-export async function reservarEstoque(c, itens) {
-  const qtd = new Map();
-  for (const i of itens) qtd.set(i.id, (qtd.get(i.id)||0) + i.quantidade);
-  for (const [id,n] of [...qtd].sort((a,b)=>a[0]-b[0])) {
-    const r = await c.query('UPDATE bonecas_np SET estoque=estoque-$2 WHERE id=$1 AND ativo AND estoque >= $2 RETURNING id',[id,n]);
-    if (!r.rowCount) throw erroCliente('Estoque insuficiente ou não configurado para uma das bonecas.');
-  }
-}
+export async function reservarEstoque(c, itens, pedidoId) { return movimentarEstoque(c,itens,'reserva',pedidoId); }
 export async function atualizarPagamento(p) {
-  if (!/^[0-9a-f-]{36}$/i.test(String(p.external_reference))) return false;
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(p.external_reference))) return false;
   return transacao(async c => {
     const t0 = (await c.query('SELECT * FROM pagamentos WHERE id=$1',[p.external_reference])).rows[0];
     if (!t0) return false;
@@ -33,8 +27,11 @@ export async function atualizarPagamento(p) {
     // Uma notificação antiga de tentativa recusada não pode sobrescrever a nova tentativa.
     const outra = (await c.query("SELECT id FROM pagamentos WHERE pedido_id=$1 AND id<>$2 AND status NOT IN ('recusado','cancelado','expirado')",[pedido.id,t.id])).rowCount;
     if (outra || pedido.producao_status === 'cancelado') return true;
+    // Um reembolso recebido antes da aprovação local libera a reserva ainda não utilizada.
+    const concluirReserva = ['pago','reembolsado'].includes(status) || (status==='contestacao' && Boolean(p.date_approved));
+    if (concluirReserva && pedido.estoque_reservado && pedido.tipo === 'np') await movimentarEstoque(c,pedido.itens,status==='reembolsado'?'liberacao':'venda',pedido.id);
     const metodo = p.payment_type_id === 'credit_card' ? 'cartao' : p.payment_method_id === 'pix' ? 'pix' : p.payment_type_id === 'ticket' ? 'boleto' : pedido.pagamento_metodo;
-    await c.query(`UPDATE pedidos SET pagamento_status=$2,pagamento_metodo=$3,mercado_pago_pagamento_id=$4,pago_em=COALESCE($5,pago_em),estoque_reservado=CASE WHEN $2='pago' THEN false ELSE estoque_reservado END WHERE id=$1`,[pedido.id,status,metodo,String(p.id),p.date_approved||null]);
+    await c.query(`UPDATE pedidos SET pagamento_status=$2,pagamento_metodo=$3,mercado_pago_pagamento_id=$4,pago_em=COALESCE($5,pago_em),estoque_reservado=CASE WHEN $6::boolean THEN false ELSE estoque_reservado END WHERE id=$1`,[pedido.id,status,metodo,String(p.id),p.date_approved||null,concluirReserva]);
     if (pedido.pagamento_status !== status) await c.query(`INSERT INTO pagamento_historico(pedido_id,pagamento_id,status_anterior,status_novo,valor,observacao) VALUES($1,$2,$3,$4,$5,'Mercado Pago: confirmação pela API')`,[pedido.id,t.id,pedido.pagamento_status,status,pedido.total]);
     if (status === 'reembolsado') {
       const r = await c.query("UPDATE reembolsos_financeiros SET status='concluido',concluido_em=now() WHERE pagamento_id=$1 AND status<>'concluido' RETURNING solicitacao_id",[t.id]);
@@ -95,7 +92,7 @@ export async function cancelarPedido(id, usuario = null) {
     const p=(await c.query('SELECT * FROM pedidos WHERE id=$1 FOR UPDATE',[id])).rows[0];
     if(!p || (usuario!==null && String(p.usuario_id)!==String(usuario)) || p.pagamento_ambiente!==ambiente() || p.producao_status!=='aguardando' || !['aguardando','recusado','cancelado','expirado'].includes(p.pagamento_status)) throw erroCliente('Não é possível cancelar enquanto há pagamento em andamento.');
     if((await c.query("SELECT 1 FROM pagamentos WHERE pedido_id=$1 AND status NOT IN ('recusado','cancelado','expirado')",[p.id])).rowCount) throw erroCliente('Existe uma cobrança em andamento.');
-    if(p.estoque_reservado){const qtd=new Map();for(const i of p.itens)qtd.set(i.id,(qtd.get(i.id)||0)+i.quantidade);for(const [id,n] of [...qtd].sort((a,b)=>a[0]-b[0]))await c.query('UPDATE bonecas_np SET estoque=COALESCE(estoque,0)+$2 WHERE id=$1',[id,n]);}
+    if(p.estoque_reservado && p.tipo==='np') await movimentarEstoque(c,p.itens,'liberacao',p.id);
     await c.query("UPDATE pedidos SET estoque_reservado=false,pagamento_status='cancelado',producao_status='cancelado' WHERE id=$1",[p.id]);
     await c.query("INSERT INTO pagamento_historico(pedido_id,status_anterior,status_novo,valor,observacao) VALUES($1,$2,'cancelado',$3,$4)",[p.id,p.pagamento_status,p.total,usuario===null?'Reserva expirada':'Cancelado pelo cliente']);
   });

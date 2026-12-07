@@ -75,6 +75,7 @@
                   )
                 </small>
               </span>
+              <% if (b.estoque <= 0) { %><span>Esgotada</span><% } %>
               <strong>
                 <%= moeda(b.preco) %>
               </strong>

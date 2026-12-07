@@ -376,4 +376,40 @@ ALTER TABLE pagamento_historico ADD COLUMN IF NOT EXISTS pagamento_id UUID REFER
 ALTER TABLE solicitacoes_reembolso DROP CONSTRAINT IF EXISTS solicitacoes_reembolso_status_check;
 ALTER TABLE solicitacoes_reembolso ADD CONSTRAINT solicitacoes_reembolso_status_check CHECK (status IN ('pendente','aprovado','recusado','cancelado','processando','falha','concluido'));
 
+-- Controle de estoque: a coluna estoque continua sendo o saldo livre.
+-- A migração recupera reservas anteriores, sem descontar vendas novamente.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='bonecas_np' AND column_name='estoque_reservado') THEN
+    ALTER TABLE bonecas_np ADD COLUMN estoque_reservado INTEGER NOT NULL DEFAULT 0 CHECK (estoque_reservado >= 0);
+    UPDATE bonecas_np b SET estoque_reservado = r.qtd
+    FROM (SELECT (i->>'id')::int AS id, SUM((i->>'quantidade')::int)::int AS qtd
+          FROM pedidos p CROSS JOIN LATERAL jsonb_array_elements(p.itens) i
+          WHERE p.tipo='np' AND p.estoque_reservado GROUP BY 1) r WHERE b.id=r.id;
+  END IF;
+END $$;
+UPDATE bonecas_np SET estoque=0 WHERE estoque IS NULL;
+ALTER TABLE bonecas_np ALTER COLUMN estoque SET DEFAULT 0;
+ALTER TABLE bonecas_np ALTER COLUMN estoque SET NOT NULL;
+ALTER TABLE bonecas_np ADD COLUMN IF NOT EXISTS estoque_minimo INTEGER NOT NULL DEFAULT 3 CHECK (estoque_minimo >= 0);
+ALTER TABLE bonecas_np ADD COLUMN IF NOT EXISTS estoque_fisico BIGINT GENERATED ALWAYS AS (estoque::bigint + estoque_reservado::bigint) STORED;
+CREATE TABLE IF NOT EXISTS movimentacoes_estoque (
+  id BIGSERIAL PRIMARY KEY, boneca_id INTEGER REFERENCES bonecas_np(id) ON DELETE SET NULL,
+  produto TEXT NOT NULL, tipo TEXT NOT NULL, saldo INTEGER NOT NULL, reservado INTEGER NOT NULL,
+  variacao_livre BIGINT NOT NULL, variacao_fisica BIGINT NOT NULL,
+  pedido_id BIGINT REFERENCES pedidos(id) ON DELETE SET NULL, criado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE OR REPLACE FUNCTION registrar_movimentacao_estoque() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE anterior INTEGER := 0; reserva_anterior INTEGER := 0; movimento TEXT;
+BEGIN
+  IF TG_OP='UPDATE' THEN anterior:=OLD.estoque; reserva_anterior:=OLD.estoque_reservado; END IF;
+  IF TG_OP='UPDATE' AND anterior=NEW.estoque AND reserva_anterior=NEW.estoque_reservado THEN RETURN NEW; END IF;
+  movimento := COALESCE(NULLIF(current_setting('malbidoll.movimento_estoque',true),''), CASE WHEN TG_OP='INSERT' THEN 'cadastro' ELSE 'ajuste' END);
+  INSERT INTO movimentacoes_estoque(boneca_id,produto,tipo,saldo,reservado,variacao_livre,variacao_fisica,pedido_id)
+    VALUES(NEW.id,NEW.nome,movimento,NEW.estoque,NEW.estoque_reservado,NEW.estoque::bigint-anterior,
+      NEW.estoque::bigint+NEW.estoque_reservado-anterior-reserva_anterior,NULLIF(current_setting('malbidoll.pedido_estoque',true),'')::bigint);
+  RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS trg_movimentacao_estoque ON bonecas_np;
+CREATE TRIGGER trg_movimentacao_estoque AFTER INSERT OR UPDATE OF estoque, estoque_reservado ON bonecas_np FOR EACH ROW EXECUTE FUNCTION registrar_movimentacao_estoque();
 COMMIT;

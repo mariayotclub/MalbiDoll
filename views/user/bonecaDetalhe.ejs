@@ -60,8 +60,9 @@
           <p class="produto-preco">
             <%= moeda(boneca.preco) %>
           </p>
-          <button type="button" class="botao-verde" data-adicionar="<%= boneca.id %>">
-            Adicionar ao carrinho
+          <p role="status"><%= boneca.estoque > 0 ? boneca.estoque + ' unidade(s) disponível(is)' : 'Esgotada' %></p>
+          <button type="button" class="botao-verde" data-adicionar="<%= boneca.id %>" <%= boneca.estoque > 0 ? '' : 'disabled' %>>
+            <%= boneca.estoque > 0 ? 'Adicionar ao carrinho' : 'Esgotada' %>
           </button>
         </div>
       </section>

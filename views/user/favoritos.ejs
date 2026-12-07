@@ -16,6 +16,7 @@
                     <a class="card-favorito" href="/bonecas/<%= boneca.id %>">
                         <img src="/bonecas/<%= boneca.id %>/imagem" alt="Boneca <%= boneca.nome %>" loading="lazy">
                         <strong><%= boneca.nome %></strong>
+                        <% if(boneca.estoque===0){ %><span>Esgotada</span><% } %>
                     </a>
                 <% }) %>
             </div>

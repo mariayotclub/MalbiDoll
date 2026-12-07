@@ -57,3 +57,8 @@ test('cliente REST envia autenticacao e chave idempotente sem depender do navega
   Object.assign(process.env,anterior);
  }
 });
+
+test('envia itens congelados com preço unitário e quantidade corretos',async()=>{
+ const {itensParaPagamento}=await import('../services/mercadoPagoService.js');
+ assert.deepEqual(itensParaPagamento({itens:[{id:1,nome:'Boneca',preco:60,preco_unitario:20,quantidade:3},{id:2,nome:'Roupa',preco:5,quantidade:1}]}),[{id:'1',title:'Boneca',quantity:3,unit_price:20},{id:'2',title:'Roupa',quantity:1,unit_price:5}]);
+});

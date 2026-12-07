@@ -5,7 +5,7 @@
       <label><%= titulo %>
         <select data-opcoes>
           <option value="">Não informado</option>
-openssl rand -hex 32          <% for (const opcao of caracteristicas.filter(c => c.campo === campo)) { %>
+          <% for (const opcao of caracteristicas.filter(c => c.campo === campo)) { %>
             <option value="<%= opcao.valor %>" <%= String(produto[campo] ?? '') === opcao.valor ? 'selected' : '' %>><%= opcao.valor %></option>
           <% } %>
         </select>
@@ -22,7 +22,7 @@ openssl rand -hex 32          <% for (const opcao of caracteristicas.filter(c =>
       <option value="nao" <%= produto.pcd === false ? 'selected' : '' %>>Não</option>
     </select>
   </label>
-  <label>Quantidade disponível
-    <input name="estoque" type="number" min="0" max="2147483647" step="1" value="<%= produto.estoque ?? '' %>">
-  </label>
+  <% if (!produto.id) { %><label>Quantidade inicial
+    <input name="estoque" type="number" min="0" max="2147483647" step="1" value="0" required>
+  </label><% } else { %><p>Disponíveis: <%= produto.estoque %> · <a href="/admin/estoque?busca=<%= encodeURIComponent(produto.nome) %>">Gerenciar estoque</a></p><% } %>
 </fieldset>

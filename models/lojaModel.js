@@ -2,7 +2,7 @@ import pool from '../config/database.js';
 
 const resumo = `
   SELECT b.id, b.nome, b.descricao, b.preco, b.ativo, b.criado_em,
-     b.cor_pele, b.cor_cabelo, b.cor_olhos, b.tamanho, b.genero, b.tipo, b.pcd, b.estoque,
+     b.cor_pele, b.cor_cabelo, b.cor_olhos, b.tamanho, b.genero, b.tipo, b.pcd, b.estoque, b.estoque_reservado, b.estoque_fisico, b.estoque_minimo,
      COUNT(a.id)::int AS total_avaliacoes,
      COALESCE(ROUND(AVG(a.estrelas)::numeric, 1), 0)::float AS media
   FROM bonecas_np b
@@ -69,7 +69,7 @@ const LojaModel = {
 
   async favoritos(usuarioId) {
     const { rows } = await pool.query(`
-    SELECT b.id, b.nome FROM favoritos_np f
+    SELECT b.id, b.nome, b.estoque FROM favoritos_np f
     JOIN bonecas_np b ON b.id = f.boneca_id
     WHERE f.usuario_id = $1 AND b.ativo = TRUE
     ORDER BY f.criado_em DESC
@@ -117,7 +117,7 @@ const LojaModel = {
     INSERT INTO bonecas_np (nome, descricao, preco, imagem, ativo, cor_pele, cor_cabelo, cor_olhos, tamanho, genero, tipo, pcd, estoque)
     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
     RETURNING id
-  `, [nome, descricao, preco, imagem, ativo, cor_pele, cor_cabelo, cor_olhos, tamanho, genero, tipo, pcd, estoque]);
+  `, [nome, descricao, preco, imagem, ativo, cor_pele, cor_cabelo, cor_olhos, tamanho, genero, tipo, pcd, estoque ?? 0]);
     return rows[0];
   },
 
@@ -125,9 +125,9 @@ const LojaModel = {
     const { rowCount } = await pool.query(`
     UPDATE bonecas_np
     SET nome = $1, descricao = $2, preco = $3, imagem = COALESCE($4, imagem), ativo = $5,
-      cor_pele = $6, cor_cabelo = $7, cor_olhos = $8, tamanho = $9, genero = $10, tipo = $11, pcd = $12, estoque = $13
-    WHERE id = $14
-  `, [nome, descricao, preco, imagem, ativo, cor_pele, cor_cabelo, cor_olhos, tamanho, genero, tipo, pcd, estoque, id]);
+      cor_pele = $6, cor_cabelo = $7, cor_olhos = $8, tamanho = $9, genero = $10, tipo = $11, pcd = $12
+    WHERE id = $13
+  `, [nome, descricao, preco, imagem, ativo, cor_pele, cor_cabelo, cor_olhos, tamanho, genero, tipo, pcd, id]);
     return rowCount;
   },
 

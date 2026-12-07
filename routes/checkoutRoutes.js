@@ -9,6 +9,7 @@ import { responderCheckoutPreparado } from "../utils/retornoLogin.js";
 const router = Router();
 const fretes = { economico: 12.9, expresso: 24.9 };
 import { ambiente, configurado } from "../services/mercadoPagoService.js";
+import { disponiveis, quantidades } from "../services/estoqueService.js";
 import { reservarEstoque } from "../services/pagamentoService.js";
 const moeda = valor => Number(valor).toLocaleString("pt-BR", {
   style: "currency",
@@ -83,12 +84,12 @@ router.post("/checkout/preparar-carrinho", async (req, res, next) => {
     }
     const ids = [...new Set(recebidos.map(item => item.id))];
     const { rows } = await pool.query(
-      "SELECT id FROM bonecas_np WHERE id = ANY($1::int[]) AND ativo = TRUE", [ids]
+      "SELECT id, estoque FROM bonecas_np WHERE id = ANY($1::int[]) AND ativo = TRUE", [ids]
     );
-    if (rows.length !== ids.length) {
-      return res.status(400).json({ erro: "Há produtos indisponíveis no carrinho." });
+    if (rows.length !== ids.length || !disponiveis(recebidos, rows)) {
+      return res.status(400).json({ erro: "Há produtos indisponíveis ou com quantidade insuficiente no carrinho." });
     }
-    req.session.checkoutCarrinho = recebidos;
+    req.session.checkoutCarrinho = quantidades(recebidos).map(([id,qtd])=>({id,qtd}));
     delete req.session.checkoutItens;
     delete req.session.checkoutCores;
     req.session.checkoutChave = crypto.randomUUID();
@@ -102,9 +103,10 @@ async function itensDoCheckout(req) {
   }
   const carrinho = req.session.checkoutCarrinho;
   const { rows } = await pool.query(
-    "SELECT id, nome, preco FROM bonecas_np WHERE id = ANY($1::int[]) AND ativo = TRUE",
+    "SELECT id, nome, preco, estoque FROM bonecas_np WHERE id = ANY($1::int[]) AND ativo = TRUE",
     [carrinho.map(item => item.id)]
   );
+  if (!disponiveis(carrinho, rows)) return { itens: [], tipo: "np" };
   const itens = carrinho.flatMap(item => {
     const produto = rows.find(row => row.id === item.id);
     return produto ? [{
@@ -126,6 +128,7 @@ router.get("/checkout", exigirLogin, async (req, res, next) => {
       req.session.erroCheckout = erro.message;
     }
     const enderecos = await Usuario.enderecos(req.usuario.id);
+    if (!itens.length && req.session.checkoutCarrinho) req.session.erroCheckout = "Uma ou mais bonecas não têm a quantidade solicitada disponível. Revise seu carrinho.";
     if (!req.session.checkoutChave) req.session.checkoutChave = crypto.randomUUID();
     res.render("user/checkout", {
       itens,
@@ -220,7 +223,7 @@ router.post("/checkout/comprar", exigirLogin, async (req, res, next) => {
           bairro: endereco.bairro, cidade: endereco.cidade,
           estado: endereco.estado, cep: endereco.cep, complemento: endereco.complemento
         }), frete, fretes[frete], subtotal + fretes[frete], pagamento, tipo, ambiente(), chave, tipo === "np"]);
-      if (tipo === "np") await reservarEstoque(client,itens);
+      if (tipo === "np") await reservarEstoque(client,itens,resultado.rows[0].id);
       pedidoId = resultado.rows[0].id;
       await client.query("COMMIT");
     } catch (erro) {
@@ -256,6 +259,7 @@ router.get("/compra/confirmacao", exigirLogin, async (req, res, next) => {
       [req.session.ultimoPedidoNumero || "", req.usuario.id]
     )).rows[0];
     if (!pedido) return res.redirect("/");
+    if (pedido.pagamento_status !== "pago") return res.redirect("/pedidos/"+encodeURIComponent(pedido.numero)+"/pagar");
     res.render("user/compraConfirmada", { pedido });
   } catch (erro) { next(erro); }
 });

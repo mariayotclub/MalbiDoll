@@ -52,3 +52,8 @@ export async function conferirConta() {
 export function conferirPagamento(p, tentativa, pedido) {
   if (String(p.external_reference) !== tentativa.id || centavos(p.transaction_amount) !== centavos(pedido.total) || p.currency_id !== 'BRL' || String(p.collector_id) !== process.env.MP_COLLECTOR_ID || p.live_mode !== (tentativa.ambiente === 'producao') || (tentativa.gateway_id && String(p.id) !== tentativa.gateway_id)) throw new Error('Transação incompatível com o pedido.');
 }
+
+// Usa exclusivamente o snapshot persistido do pedido, nunca o preço enviado pelo navegador.
+export function itensParaPagamento(pedido) {
+  return pedido.itens.map(i=>({id:String(i.id),title:String(i.nome).slice(0,120),quantity:Number(i.quantidade),unit_price:Number(i.preco_unitario ?? i.preco)}));
+}

@@ -34,7 +34,8 @@ try {
     reembolsos_financeiros: ['id','solicitacao_id','pagamento_id','status'],
     pagamento_historico: ['pagamento_id'],
     solicitacoes_reembolso: ['status'],
-    bonecas_np: ['estoque']
+    bonecas_np: ['estoque','estoque_reservado','estoque_fisico','estoque_minimo'],
+    movimentacoes_estoque: ['id','saldo','reservado','variacao_fisica']
   };
   const {rows} = await pool.query(`SELECT table_name,column_name FROM information_schema.columns
     WHERE table_schema='public' AND table_name=ANY($1::text[])`,[Object.keys(tabelas)]);
@@ -49,7 +50,7 @@ try {
       has_table_privilege(format('public.%I',t),'INSERT') AS inserir,
       has_table_privilege(format('public.%I',t),'UPDATE') AS atualizar
       FROM unnest($1::text[]) t`,[Object.keys(tabelas)]);
-    const semPermissao = permissoes.filter(r => !r.ler || !r.atualizar || (['pedidos','pagamentos','reembolsos_financeiros','pagamento_historico','solicitacoes_reembolso'].includes(r.tabela) && !r.inserir));
+    const semPermissao = permissoes.filter(r => !r.ler || (r.tabela!=='movimentacoes_estoque' && !r.atualizar) || (r.tabela==='movimentacoes_estoque' && !r.inserir) || (['pedidos','pagamentos','reembolsos_financeiros','pagamento_historico','solicitacoes_reembolso'].includes(r.tabela) && !r.inserir));
     if (semPermissao.length) { console.error('Banco: permissoes insuficientes: ' + semPermissao.map(r=>r.tabela).join(', ')); falhas++; }
     else console.log('Banco: colunas e permissoes principais verificadas.');
   }

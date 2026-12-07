@@ -2,14 +2,11 @@ import { Router } from 'express';
 import crypto from 'node:crypto';
 import pool from '../config/database.js';
 import { exigirLogin, exigirAdmin, csrf } from '../middlewares/acesso.js';
-import { ambiente, configurado, mp, assinaturaValida, conferirConta, problemasConfiguracao } from '../services/mercadoPagoService.js';
+import { ambiente, configurado, mp, assinaturaValida, conferirConta, problemasConfiguracao, itensParaPagamento } from '../services/mercadoPagoService.js';
 import { transacao, erroCliente, atualizarPagamento, sincronizar, cancelarPedido } from '../services/pagamentoService.js';
 const router = Router();
 export const webhookRouter = Router();
 webhookRouter.post('/webhooks/mercadopago', async (req,res) => {
-  console.log('[Webhook] Requisição recebida');
-  console.log('[Webhook] Configurado:', configurado());
-  console.log('[Webhook] Problemas:', problemasConfiguracao());
   if (!configurado()) {
     console.error(problemasConfiguracao());
     return res.sendStatus(503);
@@ -59,7 +56,7 @@ router.post('/pedidos/:numero/pagar',exigirLogin,csrf,async(req,res)=>{
     });
     const payer={email,...(doc?{identification:{type:doc.type,number:String(doc.number)}}:{})};
     if(boleto){const a=p.endereco; const nomes=p.cliente_nome.split(' ');Object.assign(payer,{first_name:nomes[0],last_name:nomes.slice(1).join(' '),address:{zip_code:a.cep.replace(/\D/g,''),street_name:a.logradouro,street_number:a.numero,neighborhood:a.bairro,city:a.cidade,federal_unit:a.estado}});}
-    const body={transaction_amount:Number(p.total),description:'Malbi Doll - '+p.numero,payment_method_id:method,payer,external_reference:t.id,notification_url:process.env.APP_URL.replace(/\/$/,'')+'/webhooks/mercadopago?source_news=webhooks', ...(!pix&&!boleto?{token:f.token,installments,...(f.issuer_id?{issuer_id:String(f.issuer_id)}:{})}:{}),...(pix?{date_of_expiration:new Date(Date.now()+30*60*1000).toISOString()}: {})};
+    const body={transaction_amount:Number(p.total),description:'Malbi Doll - '+p.numero,payment_method_id:method,payer,external_reference:t.id,additional_info:{items:itensParaPagamento(p)},notification_url:process.env.APP_URL.replace(/\/$/,'')+'/webhooks/mercadopago?source_news=webhooks', ...(!pix&&!boleto?{token:f.token,installments,...(f.issuer_id?{issuer_id:String(f.issuer_id)}:{})}:{}),...(pix?{date_of_expiration:new Date(Date.now()+30*60*1000).toISOString()}: {})};
     let r;
     try {
       r=await mp('/v1/payments',{method:'POST',key:t.id,body});

@@ -87,7 +87,7 @@
       plus.textContent = '+';
       plus.setAttribute('aria-label', 'Aumentar quantidade');
       plus.onclick = () => {
-        if (i.qtd < 99) {
+        if (i.qtd < Math.min(99, i.estoque ?? 99)) {
           i.qtd++;
           salvar();
         }
@@ -137,16 +137,19 @@
         const b = await r.json();
         const atual = itens.find(x => x.id === b.id);
 
+        if (b.estoque <= 0) throw new Error("Produto esgotado.");
         if (atual) {
-          atual.qtd = Math.min(99, atual.qtd + 1);
+          atual.estoque = b.estoque;
+          if (atual.qtd >= Math.min(99,b.estoque)) throw new Error("Quantidade indisponível.");
+          atual.qtd++;
         } else {
           itens.push({ ...b, qtd: 1 });
         }
 
         salvar();
         abrir();
-      } catch {
-        alert('Não foi possível adicionar a boneca.');
+      } catch (erro) {
+        alert(erro.message || 'Não foi possível adicionar a boneca.');
       } finally {
         btn.disabled = false;
       }
