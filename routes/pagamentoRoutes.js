@@ -7,6 +7,9 @@ import { transacao, erroCliente, atualizarPagamento, sincronizar, cancelarPedido
 const router = Router();
 export const webhookRouter = Router();
 webhookRouter.post('/webhooks/mercadopago', async (req,res) => {
+  console.log('[Webhook] Requisição recebida');
+  console.log('[Webhook] Configurado:', configurado());
+  console.log('[Webhook] Problemas:', problemasConfiguracao());
   if (!configurado()) {
     console.error(problemasConfiguracao());
     return res.sendStatus(503);
