@@ -1,8 +1,9 @@
 import pool from '../config/database.js';
+import { salvarBonecaComCatalogo } from '../services/caracteristicasBonecaService.js';
 
 const resumo = `
   SELECT b.id, b.nome, b.descricao, b.preco, b.ativo, b.criado_em,
-     b.cor_pele, b.cor_cabelo, b.cor_olhos, b.tamanho, b.genero, b.tipo, b.pcd, b.estoque, b.estoque_reservado, b.estoque_fisico, b.estoque_minimo,
+     b.cor_pele, b.cor_cabelo, b.cor_olhos, b.tamanho, b.genero, b.tipo, b.pcd, b.caracteristicas_extras, b.caracteristicas_categorizadas, b.estoque, b.estoque_reservado, b.estoque_fisico, b.estoque_minimo,
      COUNT(a.id)::int AS total_avaliacoes,
      COALESCE(ROUND(AVG(a.estrelas)::numeric, 1), 0)::float AS media
   FROM bonecas_np b
@@ -112,23 +113,32 @@ const LojaModel = {
     }
   },
 
-  async criar({ nome, descricao, preco, imagem, ativo, cor_pele, cor_cabelo, cor_olhos, tamanho, genero, tipo, pcd, estoque }) {
-    const { rows } = await pool.query(`
-    INSERT INTO bonecas_np (nome, descricao, preco, imagem, ativo, cor_pele, cor_cabelo, cor_olhos, tamanho, genero, tipo, pcd, estoque)
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+  async criar({ nome, descricao, preco, imagem, ativo, cor_pele, cor_cabelo, cor_olhos, tamanho, genero, tipo, pcd, estoque, caracteristicas_extras, caracteristicas_categorizadas }) {
+    const { rows } = await salvarBonecaComCatalogo(pool, {cor_pele, cor_cabelo, cor_olhos, tamanho, genero, tipo, caracteristicas_extras, caracteristicas_categorizadas}, c=>c.query(`
+    INSERT INTO bonecas_np (nome, descricao, preco, imagem, ativo, cor_pele, cor_cabelo, cor_olhos, tamanho, genero, tipo, pcd, estoque, caracteristicas_extras, caracteristicas_categorizadas)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
     RETURNING id
-  `, [nome, descricao, preco, imagem, ativo, cor_pele, cor_cabelo, cor_olhos, tamanho, genero, tipo, pcd, estoque ?? 0]);
+  `, [nome, descricao, preco, imagem, ativo, cor_pele, cor_cabelo, cor_olhos, tamanho, genero, tipo, pcd, estoque ?? 0, caracteristicas_extras ?? [], caracteristicas_categorizadas ? JSON.stringify(caracteristicas_categorizadas) : null]));
     return rows[0];
   },
 
-  async editar(id, { nome, descricao, preco, imagem, ativo, cor_pele, cor_cabelo, cor_olhos, tamanho, genero, tipo, pcd, estoque }) {
-    const { rowCount } = await pool.query(`
+  async editar(id, { nome, descricao, preco, imagem, ativo, cor_pele, cor_cabelo, cor_olhos, tamanho, genero, tipo, pcd, estoque, caracteristicas_extras, caracteristicas_categorizadas }) {
+    const { rowCount } = await salvarBonecaComCatalogo(pool, {cor_pele, cor_cabelo, cor_olhos, tamanho, genero, tipo, caracteristicas_extras, caracteristicas_categorizadas}, c=>c.query(`
     UPDATE bonecas_np
     SET nome = $1, descricao = $2, preco = $3, imagem = COALESCE($4, imagem), ativo = $5,
-      cor_pele = $6, cor_cabelo = $7, cor_olhos = $8, tamanho = $9, genero = $10, tipo = $11, pcd = $12
+      cor_pele = $6, cor_cabelo = $7, cor_olhos = $8, tamanho = $9, genero = $10, tipo = $11, pcd = $12, caracteristicas_extras = COALESCE($14::text[], caracteristicas_extras), caracteristicas_categorizadas = COALESCE($15::jsonb, caracteristicas_categorizadas)
     WHERE id = $13
-  `, [nome, descricao, preco, imagem, ativo, cor_pele, cor_cabelo, cor_olhos, tamanho, genero, tipo, pcd, id]);
+  `, [nome, descricao, preco, imagem, ativo, cor_pele, cor_cabelo, cor_olhos, tamanho, genero, tipo, pcd, id, caracteristicas_extras, caracteristicas_categorizadas ? JSON.stringify(caracteristicas_categorizadas) : null]));
     return rowCount;
+  },
+
+  // Alteração isolada: não regrava estoque, imagem ou características.
+  async definirVisibilidade(id, ativo) {
+    const { rows } = await pool.query(`
+      UPDATE bonecas_np SET ativo = $2 WHERE id = $1
+      RETURNING id, nome, ativo
+    `, [id, ativo]);
+    return rows[0];
   },
 
   async excluir(id) {

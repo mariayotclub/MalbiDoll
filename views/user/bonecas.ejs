@@ -16,7 +16,7 @@
           <h2>Filtros</h2>
           <button type="button" id="limparFiltros" class="botao-texto">Limpar filtros</button>
           <% for (const [campo, titulo] of Object.entries({tipo: 'Tipo de boneca', genero: 'Gênero', cor_pele: 'Cor da pele', cor_cabelo: 'Cor do cabelo', cor_olhos: 'Cor dos olhos', pcd: 'PCD', disponibilidade: 'Disponibilidade'})) { %>
-            <% const opcoes = [...new Set(bonecas.map(b => campo === 'pcd' ? (b.pcd === null ? '' : b.pcd ? 'Sim' : 'Não') : campo === 'disponibilidade' ? (b.estoque > 0 ? 'Em estoque' : 'Esgotada') : b[campo]).filter(Boolean))].sort(); %>
+            <% const opcoes = [...new Set(bonecas.flatMap(b => campo === 'pcd' ? (b.pcd === null ? '' : b.pcd ? 'Sim' : 'Não') : campo === 'disponibilidade' ? (b.estoque > 0 ? 'Em estoque' : 'Esgotada') : b.caracteristicas_categorizadas?.[campo] || [b[campo]]).filter(Boolean))].sort(); %>
             <details open>
               <summary><%= titulo %></summary>
               <% for (const valor of opcoes) { %>
@@ -50,7 +50,7 @@
           <p id="catalogoVazio" hidden>Nenhuma boneca encontrada.</p>
           <div class="grade-bonecas" id="gradeCatalogo">
         <% bonecas.forEach(boneca => { %>
-        <a class="card-np" data-produto="<%= JSON.stringify({nome: boneca.nome, descricao: boneca.descricao, preco: boneca.preco, tamanho: boneca.tamanho, tipo: boneca.tipo, genero: boneca.genero, cor_pele: boneca.cor_pele, cor_cabelo: boneca.cor_cabelo, cor_olhos: boneca.cor_olhos, pcd: boneca.pcd === null ? '' : boneca.pcd ? 'Sim' : 'Não', disponibilidade: boneca.estoque > 0 ? 'Em estoque' : 'Esgotada', criado_em: boneca.criado_em}) %>" href="/bonecas/<%= boneca.id %>">
+        <a class="card-np" data-produto="<%= JSON.stringify({nome: boneca.nome, descricao: boneca.descricao, preco: boneca.preco, tamanho: boneca.tamanho, tipo: boneca.caracteristicas_categorizadas?.tipo || boneca.tipo, genero: boneca.caracteristicas_categorizadas?.genero || boneca.genero, cor_pele: boneca.caracteristicas_categorizadas?.cor_pele || boneca.cor_pele, cor_cabelo: boneca.caracteristicas_categorizadas?.cor_cabelo || boneca.cor_cabelo, cor_olhos: boneca.caracteristicas_categorizadas?.cor_olhos || boneca.cor_olhos, pcd: boneca.pcd === null ? '' : boneca.pcd ? 'Sim' : 'Não', disponibilidade: boneca.estoque > 0 ? 'Em estoque' : 'Esgotada', criado_em: boneca.criado_em}) %>" href="/bonecas/<%= boneca.id %>">
           <div class="foto-card">
             <img src="/bonecas/<%= boneca.id %>/imagem" alt="<%= boneca.nome %>" loading="lazy">
           </div>
@@ -78,7 +78,7 @@
         </section>
       </div>
     </main>
-    <%- include('../../components/carrinho') %>
+    
   <%- include('../../components/rodape') %>
 <%- include('../../components/chatAtendimento') %>
 </body>

@@ -7,7 +7,7 @@
     <link rel="stylesheet" href="/styles/avaliacoesAdmin.css">
     <link rel="stylesheet" href="/styles/dashboardNavegacao.css">
   </head>
-  <body><%- include('../../components/cabecalho') %>
+  <body class="admin-ui"><%- include('../../components/cabecalho') %>
     <div class="dashboard-layout">
       <%- include('../../components/dashboardMenu', { paginaAtual: '/admin/avaliacoes' }) %>
       <main class="dashboard-conteudo dashboard-pagina clientes-main aval-admin">
@@ -75,26 +75,5 @@
         </table>
       </div>
     </main>
-    </div><% avaliacoes.forEach(a=>{ %><dialog class="aval-modal" id="aval-<%= a.id %>">
-        <div class="aval-modal-topo">
-          <h2>Avaliação de <%= a.cliente %></h2>
-          <button type="button" class="aval-fechar" aria-label="Fechar">×</button>
-        </div>
-        <div class="aval-produto aval-produto-modal">
-          <img src="/bonecas/<%= a.boneca_id %>/imagem" alt="">
-          <a href="/bonecas/<%= a.boneca_id %>#avaliacoes"><%= a.produto %></a>
-        </div>
-        <div class="aval-estrelas"><%= '★'.repeat(a.estrelas) %><%= '☆'.repeat(5-a.estrelas) %></div>
-        <p class="aval-comentario"><%= a.comentario %></p><% if(a.tem_foto){ %><img class="aval-foto" src="/avaliacoes/<%= a.id %>/foto" alt="Foto enviada pelo cliente"><% } %><form method="post" action="/admin/avaliacoes/<%= a.id %>/responder">
-          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-          <label for="resposta-<%= a.id %>">Resposta da Malbi Doll</label>
-          <textarea id="resposta-<%= a.id %>" name="resposta" maxlength="2000" required rows="4"><%= a.resposta_admin||'' %></textarea>
-          <div class="aval-acoes">
-            <button type="button" class="aval-fechar aval-cancelar">Cancelar</button>
-            <button type="submit"><%= a.resposta_admin?'Salvar alterações':'Publicar resposta' %></button>
-          </div>
-        </form><% if(a.resposta_admin){ %><form method="post" action="/admin/avaliacoes/<%= a.id %>/remover-resposta" data-confirmacao="A resposta publicada nesta avaliação será excluída." data-confirmacao-titulo="Excluir resposta?" data-confirmacao-acao="Excluir resposta" data-confirmacao-perigo="true">
-            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-            <button type="submit" class="aval-excluir">Excluir resposta</button>
-    </form><% } %></dialog><% }) %><script>document.querySelectorAll('.aval-abrir').forEach(b=>b.addEventListener('click',()=>document.getElementById('aval-'+b.dataset.id).showModal()));document.querySelectorAll('.aval-fechar').forEach(b=>b.addEventListener('click',()=>b.closest('dialog').close()));document.querySelectorAll('.aval-modal').forEach(d=>d.addEventListener('click',e=>{if(e.target===d)d.close()}));</script></body>
+    </div><% avaliacoes.forEach(a=>{ %><%- include('../../components/modalAdmin',{id:'aval-'+a.id,titulo:'Avaliação de '+a.cliente,conteudo:include('../../components/formAvaliacaoAdmin',{a})}) %><% }) %><script>document.querySelectorAll('.aval-abrir').forEach(b=>b.addEventListener('click',()=>document.getElementById('aval-'+b.dataset.id).showModal()));</script></body>
 </html>

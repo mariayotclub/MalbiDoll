@@ -1,0 +1,120 @@
+/* Específico do CRUD de bonecas; não altera os demais modais administrativos. */
+body.admin-ui .admin-modal .caracteristicas-boneca {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--admin-borda, #d9d4c9);
+  border-radius: 10px;
+  color: var(--admin-texto, #40544d);
+}
+body.admin-ui .admin-modal .caracteristicas-boneca > label {
+  display: grid;
+  gap: 5px;
+  color: inherit;
+}
+body.admin-ui .admin-modal .caracteristicas-boneca .admin-caracteristica-lista {
+  display: grid;
+  gap: 0;
+  margin: 8px 0 12px;
+  max-height: min(260px, 36vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+body.admin-ui .admin-modal .caracteristicas-boneca .admin-caracteristica-linha {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  border-bottom: 1px solid var(--admin-borda, #d9d4c9);
+}
+body.admin-ui .admin-modal .caracteristicas-boneca .admin-caracteristica-linha:last-child {
+  border-bottom: 0;
+}
+body.admin-ui .admin-modal .caracteristicas-boneca label.admin-caracteristica-selecao {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  min-width: 0;
+  padding: 8px 2px;
+  margin: 0;
+  color: inherit;
+  cursor: pointer;
+}
+body.admin-ui .admin-modal .caracteristicas-boneca label.admin-caracteristica-selecao input[type="checkbox"] {
+  appearance: auto;
+  position: static;
+  box-sizing: border-box;
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  min-width: 16px;
+  min-height: 16px;
+  max-width: 16px;
+  margin: 0;
+  padding: 0;
+  accent-color: #3a6057;
+  cursor: pointer;
+}
+body.admin-ui .admin-modal .caracteristicas-boneca .admin-caracteristica-selecao span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+body.admin-ui .admin-modal .caracteristicas-boneca button.admin-caracteristica-excluir {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  min-width: 30px;
+  min-height: 30px;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  color: var(--admin-texto, #40544d);
+  border: 0;
+  border-radius: 6px;
+  font-size: 14px;
+  line-height: 1;
+  box-shadow: none;
+}
+body.admin-ui .admin-modal .caracteristicas-boneca button.admin-caracteristica-excluir:hover {
+  color: #b85e69;
+  background: var(--admin-secundario, #f1eae2);
+}
+body.admin-ui .admin-modal .caracteristicas-boneca button.admin-nova-caracteristica {
+  display: block;
+  width: 100%;
+  margin: 0;
+  text-align: center;
+}
+body.admin-ui .admin-modal .caracteristicas-boneca .admin-caracteristica-nova {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0;
+}
+body.admin-ui .admin-modal .caracteristicas-boneca .admin-caracteristica-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+body.admin-ui .admin-modal .caracteristicas-boneca [hidden],
+body.admin-ui .admin-modal .caracteristicas-boneca [data-erro]:empty {
+  display: none;
+}
+body.admin-ui .admin-modal .caracteristicas-boneca p {
+  margin: 8px 0 0;
+  color: inherit;
+}
+body.admin-ui .admin-modal .caracteristicas-boneca [data-erro] {
+  color: #b85e69;
+}
+html[data-tema="escuro"] body.admin-ui .admin-modal .caracteristicas-boneca {
+  color: var(--admin-texto, #e9e5f1);
+  border-color: var(--admin-borda, #594c6d);
+  color-scheme: dark;
+}

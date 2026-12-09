@@ -481,3 +481,48 @@ html[data-tema="escuro"] .cores-armario-numero[aria-expanded="true"] { backgroun
   right: auto;
   left: 7px;
 }
+
+.armario-acoes-compra {display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;}
+.armario-acoes-compra .armario-finalizar {padding:10px 14px;font-size:.9rem;}
+.armario-compra-direta {background:transparent;color:var(--verde);border:1px solid currentColor;}
+.armario-compra-direta:hover {color:white;}
+@media(max-width:700px){.armario-acoes-compra {gap:4px;}.armario-acoes-compra .armario-finalizar{font-size:11px;padding:7px 8px;}}
+
+/* Compra avulsa: ação independente da seleção e da remoção da peça. */
+.bodyPersonalizar .btn-carrinho-armario {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  z-index: 11;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--verde);
+  border-radius: 50%;
+  background: var(--creme);
+  color: var(--verde);
+  cursor: pointer;
+}
+.bodyPersonalizar .btn-carrinho-armario:hover:not(:disabled) {
+  background: var(--verde);
+  color: var(--creme);
+}
+.bodyPersonalizar .btn-carrinho-armario:focus-visible {
+  outline: 2px solid var(--verde);
+  outline-offset: 2px;
+}
+.bodyPersonalizar .btn-carrinho-armario:disabled {
+  opacity: .5;
+  cursor: wait;
+}
+html[data-tema="escuro"] .bodyPersonalizar .btn-carrinho-armario {
+  background: #302a3c;
+  border-color: #c7b4eb;
+  color: #c7b4eb;
+}
+html[data-tema="escuro"] .bodyPersonalizar .btn-carrinho-armario:hover:not(:disabled) {
+  background: #c7b4eb;
+  color: #211d2b;
+}

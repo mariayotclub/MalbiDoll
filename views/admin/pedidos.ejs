@@ -9,24 +9,22 @@
     <link rel="stylesheet" href="/styles/modalConfirmacao.css">
     <link rel="stylesheet" href="/styles/dashboardNavegacao.css">
   </head>
-  <body>
+  <body class="admin-ui">
     <%- include('../../components/cabecalho') %>
     <div class="dashboard-layout">
       <%- include('../../components/dashboardMenu', { paginaAtual: '/admin/pedidos' }) %>
       <main class="dashboard-conteudo dashboard-pagina loja-main secao-loja">
       <h1>Pedidos</h1>
       <p>Ambiente de demonstração: os pagamentos são simulados e não representam transações reais.</p>
-      <nav class="pedidos-abas" aria-label="Tipo de pedido">
-        <a class="<%= tipo === 'np' ? 'ativo' : '' %>" href="/admin/pedidos?tipo=np">Bonecas NP</a>
-        <a class="<%= tipo === 'personalizada' ? 'ativo' : '' %>" href="/admin/pedidos?tipo=personalizada">Personalizadas</a>
-      </nav>
       <form method="get" action="/admin/pedidos" class="pedidos-filtros">
-        <input type="hidden" name="tipo" value="<%= tipo %>">
+        <select name="tipo" aria-label="Filtrar tipo de boneca">
+          <% for(const [v,l] of [['','Todos os tipos'],['np','Contém bonecas NP'],['personalizada','Contém personalizadas'],['misto','Pedidos mistos']]) { %><option value="<%= v %>" <%= tipo===v?'selected':'' %>><%= l %></option><% } %>
+        </select>
         <input name="busca" value="<%= busca %>" placeholder="Número ou cliente" aria-label="Buscar pedidos">
         <select name="status" aria-label="Filtrar produção">
           <option value="">Todos os status</option>
-          <% for (const st of ['aguardando','em_producao','producao_finalizada','separado','conferido','embalado']) { %>
-            <option value="<%= st %>" <%= status === st ? 'selected' : '' %>><%= st.replaceAll('_', ' ') %></option>
+          <% for (const st of ['aguardando','em_separacao','em_analise','em_producao','em_preparacao','nota_fiscal_emitida']) { %>
+            <option value="<%= st %>" <%= status === st ? 'selected' : '' %>><%= rotulos[st] %></option>
           <% } %>
         </select>
         <button type="submit">Filtrar</button>
@@ -55,7 +53,7 @@
                 <td>
                   <span class="pedido-status"><%= pedido.pagamento_status %></span>
                 </td>
-                <td><%= pedido.producao_status.replaceAll('_',' ') %></td>
+                <td><%= pedido.rotuloStatus %></td>
                 <td>
                   <button type="button" class="pedido-acao" onclick="document.getElementById('detalhe-<%= pedido.id %>').hidden = !document.getElementById('detalhe-<%= pedido.id %>').hidden">Ver itens</button>
                 </td>
@@ -68,37 +66,30 @@
                     <p>
                       <strong>Entrega:</strong> <%= [pedido.endereco.logradouro, pedido.endereco.numero, pedido.endereco.bairro, pedido.endereco.cidade, pedido.endereco.estado, pedido.endereco.cep].filter(Boolean).join(', ') %></p>
                     <h3>Itens do pedido</h3>
-                    <% for (const item of pedido.itens) { %>
-                      <div class="pedido-item">
-                        <% if (item.imagem) { %>
-                          <img src="<%= item.imagem %>" alt="" loading="lazy">
+                    <% for(const grupo of pedido.grupos) { %>
+                      <div class="pedido-grupo-admin">
+                        <h3><%= grupo.nome %> — <%= rotulos[grupo.status] %></h3>
+                        <%- include('../../components/itensPedido', { grupo, moeda }) %>
+                        <ol class="pedido-etapas-admin">
+                          <% grupo.fluxo.slice(0,grupo.limite+1).forEach((st,i)=>{ %><li class="<%= i===grupo.etapa?'atual':i<grupo.etapa?'concluida':'pendente' %>"><%= rotulos[st] %></li><% }); %>
+                        </ol>
+                        <% if(grupo.etapa<grupo.limite) { %>
+                          <form method="post" action="/admin/pedidos/<%= pedido.id %>/status" data-confirmacao="Avançar para <%= rotulos[grupo.fluxo[grupo.etapa+1]] %>?" data-confirmacao-titulo="Confirmar etapa?" data-confirmacao-acao="Confirmar">
+                            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                            <input type="hidden" name="grupo" value="<%= grupo.chave %>">
+                            <input type="hidden" name="etapa" value="<%= grupo.etapa+1 %>">
+                            <button type="submit" class="pedido-acao"><%= grupo.status==='em_analise'?'Aprovar para produção':'Confirmar: '+rotulos[grupo.fluxo[grupo.etapa+1]] %></button>
+                          </form>
                         <% } %>
-                        <span>
-                          <strong><%= item.nome %></strong>
-                          <small>Quantidade: <%= item.quantidade || 1 %></small>
-                          <%- include('../../components/coresPedido', { cores: item.cores }) %>
-                        </span>
-                        <span><%= moeda(item.preco) %></span>
                       </div>
                     <% } %>
-                    <p>
-                      <strong>Frete:</strong> <%= moeda(pedido.valor_frete) %></p>
-                    <% const etapas = pedido.tipo === 'np'
-                    ? ['Produto separado', 'Qualidade conferida', 'Embalagem concluída', 'Enviado']
-                    : ['Produção iniciada', 'Produção finalizada', 'Qualidade conferida', 'Embalagem concluída', 'Enviado']; %>
-                    <form method="post" action="/admin/pedidos/<%= pedido.id %>/status" class="etapas-form">
+                    <p><strong>Frete:</strong> <%= moeda(pedido.valor_frete) %></p>
+                    <% if(pedido.dataMinimaEnvio) { %><p>Envio permitido a partir de <%= pedido.dataMinimaEnvio.toLocaleString('pt-BR') %>.</p><% } %>
+                    <form method="post" action="/admin/pedidos/<%= pedido.id %>/status" data-confirmacao="Todos os itens deste pedido serão enviados juntos e transferidos para Entregas." data-confirmacao-titulo="Confirmar envio?" data-confirmacao-acao="Confirmar envio">
                       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-                      <input type="hidden" name="etapa" value="<%= pedido.etapa_producao %>">
-                      <input type="hidden" name="confirmar_envio" value="nao">
-                      <div class="etapas-lista">
-                        <% etapas.forEach((etapa, i) => { %>
-                          <label class="etapa-linha">
-                            <input type="checkbox" data-etapa="<%= i + 1 %>" <%= i < pedido.etapa_producao ? 'checked' : '' %> <%= i > pedido.etapa_producao ? 'disabled' : '' %>>
-                            <span><%= etapa %></span>
-                          </label>
-                        <% }) %>
-                      </div>
-                      <button type="submit">Confirmar alterações</button>
+                      <input type="hidden" name="confirmar_envio" value="sim">
+                      <button type="submit" class="pedido-acao" <%= pedido.podeEnviar?'':'disabled' %>>Enviar pedido completo</button>
+                      <% if(!pedido.podeEnviar) { %><p class="checkout-nota">Aguarde todas as etapas fiscais e o prazo mínimo, quando aplicável.</p><% } %>
                     </form>
                   </section>
                 </td>
@@ -117,16 +108,5 @@
       </nav>
     </main>
     </div>
-    <div id="modalConfirmarEnvio" class="confirmacao-fundo" hidden>
-      <section class="confirmacao-caixa" role="dialog" aria-modal="true" aria-labelledby="tituloConfirmarEnvio">
-        <h2 id="tituloConfirmarEnvio">Confirmar envio?</h2>
-        <p>Este pedido será transferido para Entregas.</p>
-        <div class="confirmacao-acoes">
-          <button type="button" class="confirmacao-cancelar" id="cancelarEnvio">Cancelar</button>
-          <button type="button" class="confirmacao-salvar" id="confirmarEnvio">Confirmar envio</button>
-        </div>
-      </section>
-    </div>
-    <script src="/scripts/pedidosAdmin.js" defer></script>
   </body>
 </html>

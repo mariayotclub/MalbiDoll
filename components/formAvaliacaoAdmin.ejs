@@ -1,0 +1,17 @@
+<div class="aval-produto aval-produto-modal">
+          <img src="/bonecas/<%= a.boneca_id %>/imagem" alt="">
+          <a href="/bonecas/<%= a.boneca_id %>#avaliacoes"><%= a.produto %></a>
+        </div>
+        <div class="aval-estrelas"><%= '★'.repeat(a.estrelas) %><%= '☆'.repeat(5-a.estrelas) %></div>
+        <p class="aval-comentario"><%= a.comentario %></p><% if(a.tem_foto){ %><img class="aval-foto" src="/avaliacoes/<%= a.id %>/foto" alt="Foto enviada pelo cliente"><% } %><form class="confirmacao-form admin-form" method="post" action="/admin/avaliacoes/<%= a.id %>/responder">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <label for="resposta-<%= a.id %>">Resposta da Malbi Doll</label>
+          <textarea id="resposta-<%= a.id %>" name="resposta" maxlength="2000" required rows="4"><%= a.resposta_admin||'' %></textarea>
+          <div class="confirmacao-acoes">
+            <button type="button" class="confirmacao-cancelar" data-admin-fechar>Cancelar</button>
+            <button type="submit"><%= a.resposta_admin?'Salvar alterações':'Publicar resposta' %></button>
+          </div>
+        </form><% if(a.resposta_admin){ %><form method="post" action="/admin/avaliacoes/<%= a.id %>/remover-resposta" data-confirmacao="A resposta publicada nesta avaliação será excluída." data-confirmacao-titulo="Excluir resposta?" data-confirmacao-acao="Excluir resposta" data-confirmacao-perigo="true">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <button type="submit" class="aval-excluir">Excluir resposta</button>
+    </form><% } %>

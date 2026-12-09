@@ -1,28 +1,15 @@
-<fieldset class="caracteristicas-boneca">
+<fieldset class="caracteristicas-boneca" data-caracteristicas data-boneca-id="<%= produto.id || '' %>">
   <legend>Características da boneca</legend>
-  <% for (const [campo, titulo] of Object.entries({cor_pele: 'Cor da pele', cor_cabelo: 'Cor do cabelo', cor_olhos: 'Cor dos olhos', genero: 'Gênero', tipo: 'Tipo de boneca', tamanho: 'Tamanho (cm)'})) { %>
-    <div data-caracteristica>
-      <label><%= titulo %>
-        <select data-opcoes>
-          <option value="">Não informado</option>
-          <% for (const opcao of caracteristicas.filter(c => c.campo === campo)) { %>
-            <option value="<%= opcao.valor %>" <%= String(produto[campo] ?? '') === opcao.valor ? 'selected' : '' %>><%= opcao.valor %></option>
-          <% } %>
-        </select>
-      </label>
-      <button type="button" class="botao-texto" data-nova>+ Nova Característica</button>
-      <input data-valor name="<%= campo %>" value="<%= produto[campo] ?? '' %>" hidden style="display:none" <%- campo === 'tamanho' ? 'type="number" min="0.01" max="9999.99" step="0.01"' : 'type="text" maxlength="80"' %>>
-      <button type="button" class="botao-texto" data-cancelar hidden>Cancelar</button>
-    </div>
-  <% } %>
-  <label>PCD
-    <select name="pcd">
-      <option value="">Não informado</option>
-      <option value="sim" <%= produto.pcd === true ? 'selected' : '' %>>Sim</option>
-      <option value="nao" <%= produto.pcd === false ? 'selected' : '' %>>Não</option>
-    </select>
-  </label>
-  <% if (!produto.id) { %><label>Quantidade inicial
-    <input name="estoque" type="number" min="0" max="2147483647" step="1" value="0" required>
-  </label><% } else { %><p>Disponíveis: <%= produto.estoque %> · <a href="/admin/estoque?busca=<%= encodeURIComponent(produto.nome) %>">Gerenciar estoque</a></p><% } %>
+  <% const campos = {cor_pele:'Cor da pele',cor_cabelo:'Cor do cabelo',cor_olhos:'Cor dos olhos',genero:'Gênero',tipo:'Tipo de boneca',tamanho:'Tamanho (cm)',pcd:'PCD',extra:'Outra característica'}; %>
+  <label>Categoria<select data-campo><% Object.entries(campos).forEach(([campo,titulo])=>{ %><option value="<%= campo %>"><%= titulo %></option><% }) %></select></label>
+  <div data-opcoes class="admin-caracteristica-lista" aria-live="polite"></div>
+  <button type="button" class="admin-secundario admin-nova-caracteristica" data-nova aria-expanded="false">+ Nova característica</button>
+  <div class="admin-caracteristica-nova" data-editor hidden>
+    <label>Nova característica<input data-entrada maxlength="80" autocomplete="off" placeholder="Digite a nova opção"></label>
+    <div class="admin-caracteristica-acoes"><button type="button" class="admin-secundario" data-cancelar>Cancelar</button><button type="button" data-adicionar>Adicionar</button></div>
+  </div>
+  <p data-erro class="admin-erro" role="alert"></p>
+  <input type="hidden" name="caracteristicas_lista" data-lista value="<%= JSON.stringify(produto.caracteristicas_categorizadas ? Object.entries(produto.caracteristicas_categorizadas).flatMap(([campo,valores])=>valores.map(valor=>({campo,valor}))) : [...Object.keys(campos).filter(c=>c!=='extra' && produto[c] != null && produto[c] !== '').map(c=>({campo:c,valor:c==='pcd'?(produto[c]?'sim':'nao'):String(produto[c])})),...(produto.caracteristicas_extras || []).map(valor=>({campo:'extra',valor}))]) %>">
+  <div hidden data-opcoes-json="<%= JSON.stringify(caracteristicas) %>" data-titulos-json="<%= JSON.stringify(campos) %>"></div>
+  <% if (!produto.id) { %><label>Quantidade inicial<input name="estoque" type="number" min="0" max="2147483647" step="1" value="0" required></label><% } else { %><p>Disponíveis: <%= produto.estoque %> · <a href="/admin/estoque?busca=<%= encodeURIComponent(produto.nome) %>">Gerenciar estoque</a></p><% } %>
 </fieldset>

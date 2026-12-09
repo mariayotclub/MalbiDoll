@@ -38,7 +38,7 @@ test('preparação retorna JSON e espera persistência da sessão', () => {
 });
 
 test('login regenera sessão, preserva seleção personalizada ou carrinho e salva antes do redirect', () => {
-  for (const dados of [{checkoutItens:[5], checkoutCores:{5:['#FFFFFF']}}, {checkoutCarrinho:[{id:2,qtd:3}]}]) {
+  for (const dados of [{checkoutItens:[5], checkoutCores:{5:['#FFFFFF']}}, {checkoutCarrinho:[{id:2,qtd:3}],checkoutUsuario:7}]) {
     let salvar, redirect;
     const req={session:{...dados, csrfToken:'antigo', contaBloqueadaId:1, regenerate(cb){req.session={save(cb){salvar=cb;}};cb();}}};
     iniciarSessaoAutenticada(req, {redirect(...args){redirect=args;}}, assert.fail, {id:7}, '/checkout');
@@ -71,4 +71,12 @@ test('preparação anônima ainda exige CSRF válido', () => {
   let passou=false;
   csrf(req, {}, ()=>{passou=true;});
   assert.ok(passou);
+});
+
+test('troca de conta não reaproveita carrinho ou personalização de outro usuário',()=>{
+ for(const dados of [{checkoutCarrinho:[{id:2,qtd:3}],checkoutUsuario:4},{checkoutItens:[5],checkoutCores:{},checkoutUsuario:4},{checkoutCarrinho:[{id:2,qtd:3}]}]){
+ const req={session:{...dados,regenerate(cb){req.session={save(cb){cb();}};cb();}}};
+ iniciarSessaoAutenticada(req,{redirect(){}},assert.fail,{id:7},'/checkout');
+ assert.equal(req.session.checkoutCarrinho,undefined);assert.equal(req.session.checkoutItens,undefined);
+ }
 });

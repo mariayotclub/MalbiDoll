@@ -166,7 +166,6 @@
     <script src="/scripts/temaEscuro.js" defer>
     </script>
 <% } else { %>
-    <script src="/scripts/carrinho.js" defer></script>
 <% } %>
     <script src="/scripts/trocarCat.js" defer>
     </script>
@@ -195,7 +194,7 @@
       Personalize sua boneca
     </title>
   </head>
-  <body class="bodyPersonalizar">
+  <body class="bodyPersonalizar<%= admin ? ' admin-ui' : '' %>">
     <div
         id="dadosCorpoPadrao"
         data-corpo="<%= JSON.stringify(corpoPadrao ?? null) %>"
@@ -212,6 +211,9 @@
       <%- include('../../components/cabecalho') %>
     <% } %>
 <% if (admin) { %>
+    <link rel="stylesheet" href="/styles/temaEscuro.css">
+    <link rel="stylesheet" href="/styles/dashboardNavegacao.css">
+    <div class="dashboard-layout-editor"><%- include('../../components/dashboardMenu',{paginaAtual:'/admin/armario'}) %></div>
     <button
         type="button"
         id="alternarTema"
@@ -225,7 +227,7 @@
     </button>
 <% } %>
     <% if (admin) { %>
-    <a href="/" class="setaVoltar" aria-label="Voltar para a página inicial">
+    <a href="/admin" class="setaVoltar" aria-label="Voltar para o painel administrativo">
       <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
         <path d="M19 12H5">
         </path>
@@ -302,6 +304,16 @@
                                 data-preco="<%= Number(item.preco) || 0 %>"
                                 data-nome="<%= item.nome %>"
                                 data-cores="<%= JSON.stringify(item.cores || []) %>">
+            <% if (!admin) { %>
+            <button type="button" class="btn-carrinho-armario"
+                    aria-label="Adicionar <%= item.nome %> ao carrinho"
+                    title="Adicionar ao carrinho">
+              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                <circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/>
+                <path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/>
+              </svg>
+            </button>
+            <% } %>
             <% if (aba.id !== 'Corpo') { %>
             <button
                 type="button"
@@ -415,7 +427,7 @@
     <%- include('../../components/modalEdicao') %>
     <% } %>
     <% if (!admin) { %>
-  <%- include('../../components/carrinho') %>
+  
 <% } %>
 <footer class="armario-rodape" aria-label="Resumo da personalização">
       <div class="armario-rodape-resumo">
@@ -430,9 +442,10 @@
           </strong>
         </div>
       </div>
-      <button type="button" id="finalizarPersonalizacao" class="armario-finalizar">
-        Finalizar compra
-      </button>
+      <% if (!admin) { %><div class="armario-acoes-compra">
+        <button type="button" id="adicionarBonecaCarrinho" class="armario-finalizar">Adicionar boneca ao carrinho</button>
+        <button type="button" id="finalizarPersonalizacao" class="armario-finalizar armario-compra-direta">Comprar agora</button>
+      </div><% } %>
     </footer>
   </body>
 </html>

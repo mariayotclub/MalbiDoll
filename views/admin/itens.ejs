@@ -15,7 +15,7 @@
     <script src="/scripts/delItens.js" defer></script>
     <script src="/scripts/itens.js" defer></script>
   </head>
-  <body>
+  <body class="admin-ui">
     <%- include('../../components/cabecalho') %>
     <div id="categoriasData" data-categorias="<%= JSON.stringify(categorias) %>" hidden></div>
     <script>
@@ -43,37 +43,37 @@
           <button type="button" class="botao-verde btn-abrir-modal" id="adicionarItem">Adicionar item</button>
         </div>
         <p id="statusItens" role="status"></p>
-        <div id="listaItens" class="itens-grade">
+        <div class="admin-tabela-rolagem"><table class="dashboard-tabela" data-filtro-proprio><thead><tr><th>Miniatura</th><th>Nome</th><th>Categoria</th><th>Preço</th><th>Camada</th><th>Ações</th></tr></thead><tbody id="listaItens">
           <% itens.forEach(item => { %>
-            <article class="item-card item-admin" data-nome="<%= item.nome %>" data-cat="<%= item.categoria_id %>" data-subcat="<%= item.subcategoria_id %>">
-              <div class="item-admin-imagem">
+            <tr class="item-card item-admin" data-nome="<%= item.nome %>" data-cat="<%= item.categoria_id %>" data-subcat="<%= item.subcategoria_id %>">
+              <td><div class="item-admin-imagem">
                 <% if (item.miniatura) { %>
                   <img src="<%= item.miniatura %>" alt="<%= item.nome %>" loading="lazy">
                 <% } else { %>
                   <span>Sem miniatura</span>
                 <% } %>
-              </div>
-              <h2><%= item.nome %></h2>
-              <small><%= item.categoria_nome %> · <%= item.subcategoria_nome %></small>
-              <strong><%= Number(item.preco).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) %></strong>
-              <small>Camada: <%= item.z_index %></small>
-              <div class="item-admin-acoes">
+              </div></td>
+              <td><strong><%= item.nome %></strong></td>
+              <td><%= item.categoria_nome %> · <%= item.subcategoria_nome %></td>
+              <td><%= Number(item.preco).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) %></td>
+              <td><%= item.z_index %></td>
+              <td><div class="admin-acoes">
                 <button type="button" class="botao-verde btn-abrir-modal-editar"
                   data-id="<%= item.id %>" data-nome="<%= item.nome %>"
                   data-preco="<%= Number(item.preco).toFixed(2) %>" data-descricao="<%= item.descricao || '' %>"
                   data-zindex="<%= item.z_index %>" data-cat="<%= item.categoria_id %>"
                   data-subcat="<%= item.subcategoria_id %>" data-cores="<%= JSON.stringify(item.cores || []) %>" data-tamanho-corpo-id="<%= item.tamanho_corpo_id ?? '' %>">Editar</button>
                 <button type="button" class="btn-deletar-item item-admin-excluir" data-id="<%= item.id %>">Excluir</button>
-              </div>
-            </article>
+              </div></td>
+            </tr>
           <% }) %>
-        </div>
+        </tbody></table></div>
         <p id="itensVazio" hidden>Nenhum item encontrado.</p>
       </main>
     </div>
     <%- include('../../components/modalCadastro', { origemItem: 'itens' }) %>
     <%- include('../../components/modalEdicao', { origemItem: 'itens' }) %>
     <%- include('../../components/modalConfirmacao') %>
-    <%- include('../../components/carrinho') %>
+    
   </body>
 </html>

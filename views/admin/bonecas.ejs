@@ -1,137 +1,30 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
-  <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>
-      Gerenciar bonecas NP | Malbi Doll
-    </title>
-    <%- include('../../components/lojaHead') %>
-    <link rel="stylesheet" href="/styles/dashboardNavegacao.css">
-  </head>
-  <body>
-    <%- include('../../components/cabecalho') %>
-    <div class="dashboard-layout">
-      <%- include('../../components/dashboardMenu', { paginaAtual: '/admin/bonecas' }) %>
-      <main class="dashboard-conteudo dashboard-pagina loja-main secao-loja">
-      <span class="etiqueta">
-        ADMINISTRAÇÃO
-      </span>
-      <h1>
-        Bonecas prontas (NP)
-      </h1>
-      <p>
-        Cadastre, edite ou remova as bonecas do catálogo.
-      </p>
-      <div class="admin-layout">
-        <section class="form-admin">
-          <h2>
-            Adicionar boneca
-          </h2>
-          <form action="/admin/bonecas" method="post" enctype="multipart/form-data">
-            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-            <label>
-              Nome
-              <input name="nome" maxlength="120" required>
-            </label>
-            <label>
-              Descrição
-              <textarea name="descricao" rows="5" maxlength="5000">
-              </textarea>
-            </label>
-            <label>
-              Preço (R$)
-              <input type="number" name="preco" min="0" max="99999999" step="0.01" required>
-            </label>
-            <label>
-              Imagem PNG, JPG, WEBP ou GIF (até 3 MB)
-              <input type="file" name="imagem" accept="image/png,image/jpeg,image/webp,image/gif" required>
-            </label>
-            <%- include('../../components/caracteristicasBoneca', { produto: {} }) %>
-            <label class="check">
-              <input type="checkbox" name="ativo" checked>
-              Visível na loja
-            </label>
-            <button type="submit" class="botao-verde">
-              Cadastrar boneca
-            </button>
-          </form>
-        </section>
-        <section class="admin-lista">
-          <h2>
-            Bonecas cadastradas (
-            <%= bonecas.length %>
-            )
-          </h2>
-          <% if (!bonecas.length) { %>
-          <p>
-            Nenhuma boneca cadastrada.
-          </p>
-          <% } %>
-          <% bonecas.forEach(b => { %>
-          <article class="admin-item">
-            <img src="/bonecas/<%= b.id %>/imagem" alt="" onerror="this.style.visibility='hidden'">
-            <div>
-              <h3>
-                <%= b.nome %>
-              </h3>
-              <p>
-                <%= moeda(b.preco) %>
-                ·
-                <%= b.ativo ? 'Publicada' : 'Oculta' %>
-              </p>
-              <p>
-                <%= b.total_avaliacoes %>
-                avaliações
-              </p>
-              <details>
-                <summary>
-                  Editar boneca
-                </summary>
-                <form action="/admin/bonecas/<%= b.id %>/editar" method="post" enctype="multipart/form-data">
-            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-                  <label>
-                    Nome
-                    <input name="nome" maxlength="120" value="<%= b.nome %>" required>
-                  </label>
-                  <label>
-                    Descrição
-                    <textarea name="descricao" maxlength="5000" rows="3">
-                      <%= b.descricao %>
-                    </textarea>
-                  </label>
-                  <label>
-                    Preço
-                    <input name="preco" type="number" step="0.01" min="0" max="99999999" value="<%= b.preco %>" required>
-                  </label>
-                  <label>
-                    Trocar imagem (opcional)
-                    <input name="imagem" type="file" accept="image/png,image/jpeg,image/webp,image/gif">
-                  </label>
-                  <%- include('../../components/caracteristicasBoneca', { produto: b }) %>
-                  <label class="check">
-                    <input type="checkbox" name="ativo" <%= b.ativo ? 'checked' : '' %>
-                    > Visível na loja
-                  </label>
-                  <button class="botao-verde" type="submit">
-                    Salvar alterações
-                  </button>
-                </form>
-              </details>
-              <form action="/admin/bonecas/<%= b.id %>/excluir" method="post" data-confirmacao="Esta boneca e todas as suas avaliações serão excluídas permanentemente." data-confirmacao-titulo="Excluir boneca?" data-confirmacao-acao="Excluir boneca" data-confirmacao-perigo="true">
-            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-                <button class="botao-texto" type="submit">
-                  Excluir
-                </button>
-              </form>
-            </div>
-          </article>
-          <% }) %>
-        </section>
-      </div>
-    </main>
-    </div>
-    <%- include('../../components/carrinho') %>
-  <script src="/scripts/caracteristicasBoneca.js" defer></script>
-  </body>
-</html>
+<head><title>Bonecas prontas | Malbi Doll</title><%- include('../../components/lojaHead') %><link rel="stylesheet" href="/styles/dashboardNavegacao.css"><link rel="stylesheet" href="/styles/bonecasCaracteristicas.css?v=2"></head>
+<body class="admin-ui">
+<%- include('../../components/cabecalho') %>
+<div class="dashboard-layout">
+  <%- include('../../components/dashboardMenu', { paginaAtual: '/admin/bonecas' }) %>
+  <main class="dashboard-conteudo dashboard-pagina loja-main secao-loja">
+    <div class="admin-titulo-acoes"><div><span class="etiqueta">ADMINISTRAÇÃO</span><h1>Bonecas prontas (NP)</h1><p>Gerencie as bonecas do catálogo.</p></div><button type="button" class="botao-verde" data-admin-abrir="boneca-nova">+ Adicionar boneca</button></div>
+    <% if (['criada','editada','excluida','exibida','ocultada'].includes(mensagem)) { %><p role="status">Boneca <%= mensagem %> com sucesso.</p><% } %>
+    <p id="boneca-visibilidade-feedback" class="admin-feedback" role="status" aria-live="polite"></p>
+    <h2>Bonecas cadastradas (<%= bonecas.length %>)</h2>
+    <div class="dashboard-tabela-rolagem"><table class="dashboard-tabela" data-admin-filtro>
+      <thead><tr><th>Foto</th><th>Nome</th><th>Preço</th><th>Características</th><th>Visibilidade</th><th>Estoque</th><th>Ações</th></tr></thead>
+      <tbody><% bonecas.forEach(b=>{ %><tr>
+        <td><img class="admin-miniatura" src="/bonecas/<%= b.id %>/imagem" alt="" loading="lazy"></td>
+        <td><strong><%= b.nome %></strong></td><td><%= moeda(b.preco) %></td>
+        <td data-resumo-caracteristicas="<%= b.id %>"><%= (b.caracteristicas_categorizadas ? Object.entries(b.caracteristicas_categorizadas).filter(([,v])=>v.length).map(([c,v])=>({cor_pele:'Cor da pele',cor_cabelo:'Cabelo',cor_olhos:'Olhos',genero:'Gênero',tipo:'Tipo',tamanho:'Tamanho',pcd:'PCD',extra:'Outras'}[c]||c)+': '+v.join(', ')) : [b.cor_pele,b.cor_cabelo,b.cor_olhos,b.genero,b.tipo,b.tamanho ? b.tamanho+' cm' : null,b.pcd==null?null:b.pcd?'PCD: sim':'PCD: não',...(b.caracteristicas_extras || [])]).filter(Boolean).join(' · ') || '—' %></td>
+        <td><span class="admin-visibilidade" data-visibilidade-status data-ativo="<%= b.ativo %>"><%= b.ativo ? 'Visível' : 'Oculta' %></span></td><td><%= b.estoque %> · <%= b.estoque > 0 ? 'Disponível' : 'Esgotada' %></td>
+        <td><div class="admin-acoes"><button type="button" class="botao-verde" data-admin-abrir="boneca-<%= b.id %>">Editar</button><form method="post" action="/admin/bonecas/<%= b.id %>/visibilidade" data-boneca-visibilidade="<%= b.id %>"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="ativo" value="<%= !b.ativo %>"><button class="admin-secundario" type="submit" aria-label="<%= b.ativo ? 'Ocultar' : 'Exibir' %> <%= b.nome %> na loja"><%= b.ativo ? 'Ocultar na loja' : 'Exibir na loja' %></button></form><form action="/admin/bonecas/<%= b.id %>/excluir" method="post" data-confirmacao="Esta boneca e suas avaliações serão excluídas permanentemente." data-confirmacao-titulo="Excluir boneca?" data-confirmacao-acao="Excluir boneca" data-confirmacao-perigo="true"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="admin-perigo" type="submit">Excluir</button></form></div></td>
+      </tr><% }) %><% if(!bonecas.length){ %><tr><td colspan="7">Nenhuma boneca cadastrada.</td></tr><% } %></tbody>
+    </table></div>
+  </main>
+</div>
+<%- include('../../components/modalAdmin', {id:'boneca-nova',titulo:'Adicionar boneca',conteudo:include('../../components/formBonecaAdmin',{produto:{},caracteristicas})}) %>
+<% bonecas.forEach(b=>{ %><%- include('../../components/modalAdmin',{id:'boneca-'+b.id,titulo:'Editar boneca',conteudo:include('../../components/formBonecaAdmin',{produto:b,caracteristicas})}) %><% }) %>
+
+<script src="/scripts/caracteristicasBoneca.js?v=2" defer></script>
+<script src="/scripts/bonecasAdmin.js" defer></script>
+</body></html>

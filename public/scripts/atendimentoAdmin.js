@@ -72,7 +72,7 @@
           const menu = document.querySelector('#dashboardMenuLinks a[href="/admin/atendimento"]');
           const novoMenu = pagina.querySelector('#dashboardMenuLinks a[href="/admin/atendimento"]');
           if (menu && novoMenu) menu.replaceChildren(...novoMenu.childNodes);
-          document.querySelectorAll('.atd-abas a').forEach((link, i) => link.classList.toggle('selecionada', encerrado ? i === 0 : i === 1));
+          document.querySelectorAll('.atd-abas a').forEach((link, i) => { const ativa = encerrado ? i === 0 : i === 1; link.classList.toggle('selecionada', ativa); if (ativa) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current'); });
           history.replaceState(null, '', destino);
           carregando = false;
           await selecionar(id);
@@ -213,8 +213,7 @@
   let atualizandoLista = false;
 
   function criarItem(chat) {
-    const item = texto('button', '', 'atd-item');
-    item.type = 'button';
+    const item = texto('tr', '', 'atd-item');
     Object.assign(item.dataset, {
       id: String(chat.id),
       reembolso: chat.reembolso_id || '',
@@ -226,11 +225,10 @@
       pedido: chat.pedido_numero || '',
       status: chat.status
     });
-    item.append(
-      texto('strong', chat.cliente),
-      texto('span', `#${chat.id} · ${chat.tipo === 'reembolso' ? 'Reembolso · ' : ''}${chat.assunto}`),
-      texto('small', chat.nao_lidas ? `${chat.nao_lidas} novas` : '')
-    );
+    const celula = texto('td','');
+    const botao = texto('button','','admin-secundario'); botao.type='button';
+    botao.append(texto('strong',chat.cliente), document.createElement('br'), texto('span', `${chat.tipo === 'reembolso' ? 'Reembolso · ' : ''}${chat.assunto}`));
+    celula.append(botao); item.append(celula, texto('td',chat.nao_lidas || '—'));
     item.classList.toggle('ativo', String(retorno) === String(chat.id));
     const busca = $('atdBusca').value.toLowerCase();
     item.hidden = !(item.textContent + ' ' + item.dataset.pedido).toLowerCase().includes(busca);
@@ -246,7 +244,8 @@
       const chats = await api(`/api/admin/atendimento/lista?aba=${aba}`);
       if (carregando || endereco !== location.href || !Array.isArray(chats)) return;
       const itens = chats.map(criarItem);
-      $('atdItens').replaceChildren(...(itens.length ? itens : [texto('p', 'Nenhum atendimento nesta aba.')]));
+      const vazio = texto('tr',''); const celulaVazia = texto('td','Nenhum atendimento nesta aba.'); celulaVazia.colSpan=2; vazio.append(celulaVazia);
+      $('atdItens').replaceChildren(...(itens.length ? itens : [vazio]));
       if (retorno !== null) {
         const selecionado = itens.find(item => item.dataset.id === String(retorno));
         if (selecionado) {

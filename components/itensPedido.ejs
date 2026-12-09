@@ -1,0 +1,17 @@
+<% if (grupo.tipo==='personalizada') { %>
+  <p class="checkout-nota"><%= grupo.modo==='item'?'Item de personalização avulso.':'Configuração de boneca personalizada, com as peças abaixo.' %></p>
+<% } %>
+<% for (const item of grupo.itens) { const qtd=Number(item.quantidade||1); %>
+  <div class="pedido-item pedido-item-detalhado">
+    <% if(item.imagem) { %><img src="<%= item.imagem %>" alt="" loading="lazy"><% } else { %><span class="pedido-sem-imagem">Sem imagem</span><% } %>
+    <div class="pedido-item-info">
+      <strong><%= item.nome %></strong>
+      <% if(item.categoria || item.subcategoria) { %><small><%= [item.categoria,item.subcategoria].filter(Boolean).join(' / ') %></small><% } %>
+      <% if(item.descricao) { %><small><%= item.descricao %></small><% } %>
+      <small>Quantidade: <%= qtd %> · Unitário: <%= moeda(item.preco_unitario ?? Number(item.preco)/qtd) %></small>
+      <%- include('coresPedido', { cores:item.cores }) %>
+    </div>
+    <strong><%= moeda(item.preco) %></strong>
+  </div>
+<% } %>
+<% if(grupo.tipo==='personalizada') { %><div class="checkout-linha"><span>Subtotal da personalização</span><strong><%= moeda(grupo.itens.reduce((t,i)=>t+Number(i.preco),0)) %></strong></div><% } %>

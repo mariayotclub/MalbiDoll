@@ -27,7 +27,7 @@ function atualizar() {
   let total = 0;
   for (const { elemento, dados } of ordenados) {
     const texto = normalizar(`${dados.nome} ${dados.descricao ?? ''} ${dados.tipo ?? ''}`);
-    const categorias = [...selecionados].every(([campo, valores]) => valores.includes(dados[campo]));
+    const categorias = [...selecionados].every(([campo, valores]) => (Array.isArray(dados[campo]) ? dados[campo].some(v=>valores.includes(v)) : valores.includes(dados[campo])));
     const intervalos = ['preco', 'tamanho'].every(campo => {
       const min = document.querySelector(`#${campo}Min`).value;
       const max = document.querySelector(`#${campo}Max`).value;

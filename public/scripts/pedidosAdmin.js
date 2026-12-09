@@ -1,6 +1,3 @@
-const modalEnvio = document.getElementById('modalConfirmarEnvio');
-let formularioEnvio = null;
-
 for (const formulario of document.querySelectorAll('.etapas-form')) {
     const caixas = [...formulario.querySelectorAll('[data-etapa]')];
     const campo = formulario.elements.etapa;
@@ -27,23 +24,17 @@ for (const formulario of document.querySelectorAll('.etapas-form')) {
         atualizar();
     }));
 
-    formulario.addEventListener('submit', evento => {
+    formulario.addEventListener('submit', async evento => {
         const proxima = Number(campo.value);
-        if (proxima === caixas.length) {
-            evento.preventDefault();
-            formularioEnvio = formulario;
-            modalEnvio.hidden = false;
+        if (proxima !== caixas.length) return;
+        evento.preventDefault();
+        if (await window.confirmarAcao({
+            titulo: 'Confirmar envio?',
+            mensagem: 'Este pedido será transferido para Entregas.',
+            acao: 'Confirmar envio'
+        })) {
+            formulario.elements.confirmar_envio.value = 'sim';
+            formulario.submit();
         }
     });
 }
-
-document.getElementById('cancelarEnvio').addEventListener('click', () => {
-    modalEnvio.hidden = true;
-    formularioEnvio = null;
-});
-
-document.getElementById('confirmarEnvio').addEventListener('click', () => {
-    if (!formularioEnvio) return;
-    formularioEnvio.elements.confirmar_envio.value = 'sim';
-    formularioEnvio.submit();
-});

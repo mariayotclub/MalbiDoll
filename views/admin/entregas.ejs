@@ -8,7 +8,7 @@
     <link rel="stylesheet" href="/styles/checkout.css">
     <link rel="stylesheet" href="/styles/dashboardNavegacao.css">
   </head>
-  <body>
+  <body class="admin-ui">
     <%- include('../../components/cabecalho') %>
     <div class="dashboard-layout">
       <%- include('../../components/dashboardMenu', { paginaAtual: '/admin/entregas' }) %>
@@ -37,7 +37,7 @@
                   <tr>
                     <td>
                       <%= pedido.numero %>
-                      <% if (pedido.tipo === 'personalizada' && Array.isArray(pedido.itens) && pedido.itens.some(item => Array.isArray(item.cores) && item.cores.length)) { %>
+                      <% if (pedido.tipo !== 'np' && Array.isArray(pedido.itens) && pedido.itens.some(item => Array.isArray(item.cores) && item.cores.length)) { %>
                         <details class="cores-entrega">
                           <summary>Cores dos itens</summary>
                           <% pedido.itens.filter(item => Array.isArray(item.cores) && item.cores.length).forEach(item => { %>
@@ -49,7 +49,7 @@
                       <% } %>
                     </td>
                     <td><%= pedido.cliente_nome %></td>
-                    <td><%= pedido.tipo === 'np' ? 'Boneca NP' : 'Personalizada' %></td>
+                    <td><%= ({np:'Boneca NP',personalizada:'Personalizada',misto:'Misto'})[pedido.tipo] %></td>
                     <td><%= pedido.enviado_em ? new Date(pedido.enviado_em).toLocaleString('pt-BR') : 'Não informado' %></td>
                     <td><%= aba === 'historico' ? 'Entregue' : 'Enviado' %></td>
                     <% if (aba === 'andamento') { %>

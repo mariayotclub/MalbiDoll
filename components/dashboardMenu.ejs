@@ -1,14 +1,14 @@
-<aside class="dashboard-menu" aria-label="Navegação administrativa">
+<aside class="dashboard-menu<%= paginaAtual === '/admin/armario' ? ' dashboard-menu-fechado' : '' %>" aria-label="Navegação administrativa">
   <div class="dashboard-menu-topo">
     <span class="dashboard-menu-titulo">Administração</span>
     <button
       type="button"
       class="dashboard-menu-toggle"
       aria-controls="dashboardMenuLinks"
-      aria-expanded="true"
-      aria-label="Ocultar categorias administrativas"
+      aria-expanded="<%= paginaAtual !== '/admin/armario' %>"
+      aria-label="<%= paginaAtual === '/admin/armario' ? 'Mostrar' : 'Ocultar' %> categorias administrativas"
     >
-      <span class="dashboard-menu-toggle-texto">Ocultar</span>
+      <span class="dashboard-menu-toggle-texto"><%= paginaAtual === '/admin/armario' ? 'Mostrar' : 'Ocultar' %></span>
       <i data-lucide="chevron-up" aria-hidden="true"></i>
     </button>
   </div>
@@ -17,12 +17,9 @@
     {
       nome: 'Catálogo',
       links: [
-        ['Produtos', null],
         ['Itens de personalização', '/admin/itens'],
         ['Editor de itens', '/admin/armario'],
-        ['Corpos', null],
-        ['Bonecas prontas', '/admin/bonecas'],
-        ['Categorias e subcategorias', null]
+        ['Bonecas prontas', '/admin/bonecas']
       ]
     },
     {
@@ -62,7 +59,7 @@
     <a
       href="/admin"
       class="dashboard-inicio <%= paginaAtual === 'dashboard' ? 'ativo' : '' %>"
-      <%= paginaAtual === 'dashboard' ? 'aria-current="page"' : '' %>
+      <% if (paginaAtual === 'dashboard') { %>aria-current="page"<% } %>
     >
       <i data-lucide="layout-dashboard" aria-hidden="true"></i>
       <span>Dashboard</span>
@@ -76,22 +73,17 @@
         </summary>
         <div class="dashboard-subitens">
           <% grupo.links.forEach(([titulo, endereco]) => { %>
-            <% const quantidade = contadoresAdmin?.[contadores[titulo]] || 0; %>
-            <% if (endereco) { %>
+            <% const quantidade = (typeof contadoresAdmin !== 'undefined' ? contadoresAdmin : {})?.[contadores[titulo]] || 0; %>
+            
               <a
                 href="<%= endereco %>"
                 class="<%= paginaAtual === endereco ? 'ativo' : '' %>"
-                <%= paginaAtual === endereco ? 'aria-current="page"' : '' %>
+                <% if (paginaAtual === endereco) { %>aria-current="page"<% } %>
               >
                 <span><%= titulo %></span>
                 <%- include('contadorAdmin', { quantidade }) %>
               </a>
-            <% } else { %>
-              <span class="dashboard-indisponivel">
-                <span><%= titulo %></span>
-                <%- include('contadorAdmin', { quantidade }) %>
-              </span>
-            <% } %>
+
           <% }) %>
         </div>
       </details>
@@ -99,3 +91,6 @@
   </nav>
 </aside>
 <script src="/scripts/dashboardNavegacao.js" defer></script>
+
+<script src="/scripts/adminUI.js" defer></script>
+<link rel="stylesheet" href="/styles/adminUI.css">

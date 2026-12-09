@@ -347,6 +347,30 @@ document.querySelectorAll(".item-card").forEach(card => {
   const subcategoria = card.dataset.subcategoria;
   const chave = chaveItem(categoria, subcategoria);
   const botaoRemover = card.querySelector('.btn-remover-armario');
+  const botaoCarrinho = card.querySelector('.btn-carrinho-armario');
+
+  botaoCarrinho?.addEventListener('click', async evento => {
+    evento.stopPropagation();
+    if (botaoCarrinho.disabled || !window.malbiAdicionarPersonalizacao) return;
+
+    // Comprar uma peça não altera o corpo, as roupas nem o painel de cores.
+    const equipado = registrosSelecionados().find(r => r.item.id === id);
+    const anteriores = equipado?.selecao ?? coresPorItem.get(chaveCores({ id, categoria }));
+    const cores = {};
+    if (anteriores) {
+      // Completa as categorias não alteradas com o cinza padrão e revalida a paleta.
+      const paletas = normalizarPaletas(JSON.parse(card.dataset.cores || '[]'));
+      const selecao = paletas.map((paleta, i) => paleta.includes(anteriores[i]) ? anteriores[i] : null);
+      cores[id] = coresParaPedido(selecao);
+    }
+    // Sem histórico de cores, o servidor aplica os padrões cadastrados.
+    botaoCarrinho.disabled = true;
+    try {
+      await window.malbiAdicionarPersonalizacao({ modo: 'item', itens: [id], cores });
+    } finally {
+      botaoCarrinho.disabled = false;
+    }
+  });
 
   botaoRemover?.addEventListener('click', evento => {
     evento.stopPropagation();
@@ -362,7 +386,7 @@ document.querySelectorAll(".item-card").forEach(card => {
 
   card.addEventListener("click", async evento => {
     if (evento.target.closest(
-      ".btn-deletar-item, .btn-editar-item, .btn-remover-armario"
+      ".btn-deletar-item, .btn-editar-item, .btn-remover-armario, .btn-carrinho-armario"
     )) {
       return;
     }
@@ -433,6 +457,15 @@ function atualizarTotalArmario() {
 // Mantém o preço sincronizado também com o corpo padrão carregado assincronamente.
 const observadorTotal = new MutationObserver(atualizarTotalArmario);
 observadorTotal.observe(container, { childList: true, subtree: true });
+
+// A boneca completa mantém a configuração de todos os itens equipados.
+const dadosCarrinho = registros => ({
+  itens:[...new Set(registros.map(r=>Number(r.item.id)))],
+  cores:Object.fromEntries(registros.map(r=>[r.item.id,coresParaPedido(r.selecao)]))
+});
+document.getElementById('adicionarBonecaCarrinho')?.addEventListener('click',()=>{
+  window.malbiAdicionarPersonalizacao?.({modo:'boneca',...dadosCarrinho(registrosSelecionados())});
+});
 
 if (finalizarPersonalizacao) {
   finalizarPersonalizacao.addEventListener("click", async () => {

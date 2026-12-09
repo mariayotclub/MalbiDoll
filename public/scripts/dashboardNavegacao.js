@@ -8,8 +8,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (!botao || !links || !texto) return;
 
-    botao.addEventListener('click', () => {
-      const fechado = menu.classList.toggle('dashboard-menu-fechado');
+    function definirFechado(fechado) {
+      menu.classList.toggle('dashboard-menu-fechado', fechado);
 
       botao.setAttribute('aria-expanded', String(!fechado));
       botao.setAttribute(
@@ -17,7 +17,10 @@ document.addEventListener('DOMContentLoaded', () => {
         fechado ? 'Mostrar categorias administrativas' : 'Ocultar categorias administrativas'
       );
       texto.textContent = fechado ? 'Mostrar menu' : 'Ocultar';
-    });
+    }
+    // Evita que a navegação inteira anteceda o conteúdo nas telas pequenas.
+    if (window.matchMedia('(max-width: 900px)').matches) definirFechado(true);
+    botao.addEventListener('click', () => definirFechado(!menu.classList.contains('dashboard-menu-fechado')));
   });
 });
 

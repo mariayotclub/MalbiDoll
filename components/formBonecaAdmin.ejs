@@ -1,0 +1,11 @@
+<form method="post" action="<%= produto.id ? '/admin/bonecas/'+produto.id+'/editar' : '/admin/bonecas' %>" enctype="multipart/form-data" class="confirmacao-form admin-form" data-form-boneca>
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <label>Nome<input name="nome" maxlength="120" value="<%= produto.nome || '' %>" required></label>
+  <label>Descrição<textarea name="descricao" maxlength="5000" rows="3"><%= produto.descricao || '' %></textarea></label>
+  <label>Preço (R$)<input name="preco" type="number" step="0.01" min="0" max="99999999" value="<%= produto.preco ?? '' %>" required></label>
+  <% if (produto.id) { %><img class="admin-miniatura" src="/bonecas/<%= produto.id %>/imagem" alt="Imagem atual"><% } %>
+  <label><%= produto.id ? 'Trocar imagem (opcional)' : 'Imagem (até 3 MB)' %><input name="imagem" type="file" accept="image/png,image/jpeg,image/webp,image/gif" <%= produto.id ? '' : 'required' %>></label>
+  <%- include('caracteristicasBoneca', { produto, caracteristicas }) %>
+  <label class="admin-check"><input type="checkbox" name="ativo" <%= produto.ativo !== false ? 'checked' : '' %>> Visível na loja</label>
+  <div class="confirmacao-acoes"><button type="button" class="confirmacao-cancelar" data-admin-fechar>Cancelar</button><button type="submit" class="confirmacao-salvar"><%= produto.id ? 'Salvar alterações' : 'Cadastrar boneca' %></button></div>
+</form>

@@ -8,9 +8,7 @@
   "scripts": {
     "test": "node --test tests/*.test.js",
     "start": "node index.js",
-    "dev": "nodemon index.js",
-    "pagamentos:conciliar": "node config/conciliarPagamentos.js",
-    "pagamentos:verificar": "node config/verificarMercadoPago.js"
+    "dev": "nodemon index.js"
   },
   "keywords": [],
   "author": "",
@@ -26,7 +24,6 @@
     "express": "^5.2.1",
     "express-session": "^1.19.0",
     "jsdom": "^29.1.1",
-    "mercadopago": "^3.7.0",
     "multer": "^2.4.0",
     "nodemailer": "^10.1.1",
     "pg": "^8.23.0"

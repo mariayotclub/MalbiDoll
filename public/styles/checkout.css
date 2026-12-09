@@ -516,3 +516,34 @@ html[data-tema="escuro"] .checkout-card.checkout-centro {
 .cores-entrega { margin-top: 6px; }
 .cores-entrega summary { cursor: pointer; }
 .cores-entrega > div { margin-top: 6px; }
+
+/* Acompanhamento unificado do pedido e detalhe de cada boneca. */
+.pedido-resumo-superior {display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
+.pedido-resumo-superior h2{margin-bottom:6px;overflow-wrap:anywhere}
+.pedido-bloco {margin-top:20px}
+.pedido-grupo-cliente,.pedido-grupo-admin {padding:16px 0;border-top:1px solid rgba(128,128,128,.28)}
+.pedido-grupo-cliente h3,.pedido-grupo-admin h3 {margin:0 0 8px}
+.pedido-item.pedido-item-detalhado {display:grid;grid-template-columns:76px minmax(0,1fr) auto;align-items:center;gap:14px;padding:12px 0}
+.pedido-item-detalhado img,.pedido-sem-imagem {width:76px;height:90px;object-fit:contain;border-radius:8px;background:rgba(128,128,128,.1)}
+.pedido-sem-imagem {display:grid;place-items:center;text-align:center;font-size:.75rem}
+.pedido-item-info {display:flex;flex-direction:column;gap:4px;min-width:0;overflow-wrap:anywhere}
+.pedido-item-info small {display:block}
+.pedido-timeline-rolagem {overflow-x:auto;padding:10px 0 18px}
+.pedido-timeline {display:flex;align-items:flex-start;list-style:none;margin:0;padding:0;min-width:550px;gap:0}
+.pedido-timeline li {position:relative;flex:1;min-width:105px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;padding:0 5px}
+.pedido-timeline li:not(:last-child)::after {content:'';height:2px;position:absolute;top:25px;left:calc(50% + 25px);width:calc(100% - 50px);background:currentColor;opacity:.25}
+.pedido-timeline li.concluida::after {opacity:.75}
+.pedido-timeline-marcador {height:50px;width:50px;display:grid;place-items:center}
+.pedido-circulo {height:16px;width:16px;border:2px solid currentColor;border-radius:50%;box-sizing:border-box}
+.pedido-timeline .concluida .pedido-circulo{background:currentColor}
+.pedido-timeline .pendente {opacity:.42}
+.pedido-timeline .atual {font-weight:800}
+.pedido-flor-girando{width:44px;height:44px;object-fit:contain;animation:checkout-girar-logo 20s linear infinite}
+html[data-tema="escuro"] .pedido-flor-girando{content:url('/assets/logoMalbi_lilas.svg')}
+.pedido-timeline-rotulo {font-size:.9rem;line-height:1.25}
+.pedido-aviso-prazo {border-left:3px solid currentColor;background:rgba(128,128,128,.09);padding:12px 15px;border-radius:5px;line-height:1.5}
+.pedido-etapas-admin {display:flex;flex-wrap:wrap;gap:8px 20px;padding-left:20px;font-size:.9rem}
+.pedido-etapas-admin .atual {font-weight:800}.pedido-etapas-admin .pendente {opacity:.55}
+.pedido-acao:disabled {opacity:.5;cursor:not-allowed}
+@media(prefers-reduced-motion:reduce){.pedido-flor-girando{animation:none}}
+@media(max-width:480px){.pedido-item.pedido-item-detalhado{grid-template-columns:56px minmax(0,1fr);gap:8px}.pedido-item-detalhado img,.pedido-sem-imagem{width:56px;height:70px}.pedido-item-detalhado>strong{grid-column:2}}

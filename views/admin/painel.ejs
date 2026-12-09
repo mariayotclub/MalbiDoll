@@ -6,7 +6,7 @@
     <title>Dashboard administrativo | Malbi Doll</title>
     <link rel="stylesheet" href="/styles/dashboardNavegacao.css">
   </head>
-  <body>
+  <body class="admin-ui">
     <%- include('../../components/cabecalho') %>
     <div class="dashboard-layout">
       <%- include('../../components/dashboardMenu', { paginaAtual: 'dashboard' }) %>
@@ -36,7 +36,7 @@
             <strong><%= indicadores.pagos %></strong>
           </div>
           <div class="dashboard-metrica">
-            <span>Faturamento registrado</span>
+            <span>Faturamento simulado</span>
             <strong><%= moeda(indicadores.faturamento) %></strong>
           </div>
           <div class="dashboard-metrica">
@@ -60,12 +60,12 @@
             <strong><%= indicadores.entregues %></strong>
           </div>
         </div>
-        <p class="dashboard-nota">O faturamento considera pagamentos aprovados em produção, antes das taxas; não representa saldo disponível para retirada.</p>
+        <p class="dashboard-nota">O faturamento considera exclusivamente pagamentos simulados. Nenhum valor real foi recebido.</p>
 
         <section class="dashboard-graficos" aria-label="Desempenho da loja">
           <div class="dashboard-secao dashboard-grafico">
             <div class="dashboard-secao-topo">
-              <h2>Faturamento mensal</h2>
+              <h2>Faturamento mensal simulado</h2>
               <a href="/admin/pagamentos">Pagamentos</a>
             </div>
             <% const maiorReceita = Math.max(1, ...receitaMensal.map(mes => Number(mes.total) || 0)); %>
@@ -89,11 +89,11 @@
             </div>
             <% const totalPorTipo = vendasPorTipo.reduce((soma, tipo) => soma + Number(tipo.quantidade), 0); %>
             <div class="dashboard-tipos">
-              <% ['np', 'personalizada'].forEach(tipo => { %>
+              <% ['np', 'personalizada','misto'].forEach(tipo => { %>
                 <% const dados = vendasPorTipo.find(item => item.tipo === tipo) || { quantidade: 0, faturamento: 0 }; %>
                 <div class="dashboard-tipo-linha">
                   <div>
-                    <span><%= tipo === 'np' ? 'Bonecas prontas' : 'Bonecas personalizadas' %></span>
+                    <span><%= ({np:'Bonecas prontas',personalizada:'Bonecas personalizadas',misto:'Pedidos mistos'})[tipo] %></span>
                     <strong><%= dados.quantidade %> <%= Number(dados.quantidade) === 1 ? 'pedido' : 'pedidos' %></strong>
                   </div>
                   <div class="dashboard-tipo-trilho" aria-hidden="true">
@@ -183,7 +183,7 @@
                   <tr>
                     <td><%= pedido.numero %></td>
                     <td><%= pedido.cliente_nome %></td>
-                    <td><%= pedido.tipo === 'np' ? 'Boneca NP' : 'Personalizada' %></td>
+                    <td><%= ({np:'Boneca NP',personalizada:'Personalizada',misto:'Misto'})[pedido.tipo] %></td>
                     <td><%= new Date(pedido.criado_em).toLocaleDateString('pt-BR') %></td>
                     <td><%= moeda(pedido.total) %></td>
                     <td><%= pedido.pagamento_status %> (<%= pedido.pagamento_ambiente %>)</td>
@@ -213,7 +213,7 @@
                   <tr>
                     <td><%= pedido.numero %></td>
                     <td><%= pedido.cliente_nome %></td>
-                    <td><%= pedido.tipo === 'np' ? 'Boneca NP' : 'Personalizada' %></td>
+                    <td><%= ({np:'Boneca NP',personalizada:'Personalizada',misto:'Misto'})[pedido.tipo] %></td>
                     <td><%= pedido.entregue_em ? new Date(pedido.entregue_em).toLocaleDateString('pt-BR') : 'Não informada' %></td>
                     <td><%= moeda(pedido.total) %></td>
                   </tr>
@@ -253,6 +253,6 @@
         </section>
       </main>
     </div>
-    <%- include('../../components/carrinho') %>
+    
   </body>
 </html>

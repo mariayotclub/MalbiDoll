@@ -1,0 +1,113 @@
+/* Sistema de UI administrativo. Carregado depois dos estilos das páginas. */
+body.admin-ui {
+  --admin-primario: #3a6057;
+  --admin-primario-texto: #fff;
+  --admin-superficie: #fffefa;
+  --admin-secundario: #f1eae2;
+  --admin-borda: #d9d4c9;
+  --admin-texto: #40544d;
+  --admin-perigo: #a9575c;
+  --admin-raio: 10px;
+}
+html[data-tema="escuro"] body.admin-ui {
+  /* Mesma variável dos cards da homepage (temaEscuro.css). */
+  --admin-primario: var(--superficie-noturna, #1c1924);
+  --admin-primario-texto: #f5f1fc;
+  --admin-superficie: var(--superficie-noturna, #1c1924);
+  --admin-secundario: #30283e;
+  --admin-borda: #594c6d;
+  --admin-texto: #e9e5f1;
+  --admin-perigo: #763e50;
+}
+.admin-ui .dashboard-layout > .dashboard-conteudo { box-sizing:border-box; width:100%; min-width:0; max-width:none; margin:0; padding:35px clamp(18px,3vw,45px) 70px; }
+.admin-ui .dashboard-conteudo > * { min-width:0; }
+.admin-ui .dashboard-conteudo :is(button, .botao-verde, .pag-botao),
+.admin-ui :is(.admin-modal,.confirmacao-caixa) button,
+.admin-ui .dashboard-menu-toggle {
+  box-sizing:border-box; border:1px solid var(--admin-borda); border-radius:var(--admin-raio); padding:9px 13px; min-height:38px;
+  font:700 14px/1.3 Nunito,'Readex Pro',sans-serif; cursor:pointer; background:var(--admin-primario); color:var(--admin-primario-texto); text-decoration:none;
+  transition:filter .16s ease, border-color .16s ease; box-shadow:none;
+}
+.admin-ui :is(.dashboard-conteudo,.admin-modal,.confirmacao-caixa) :is(button, .botao-verde, .pag-botao):hover { filter:brightness(1.13); }
+.admin-ui :is(.dashboard-conteudo,.admin-modal,.confirmacao-caixa) button:disabled { opacity:.5; cursor:not-allowed; }
+.admin-ui :is(.dashboard-conteudo,.admin-modal,.confirmacao-caixa) :is(button, a, input, select, textarea):focus-visible { outline:2px solid #a78cc8; outline-offset:2px; }
+.admin-ui :is(.dashboard-conteudo,.admin-modal,.confirmacao-caixa) :is(.admin-secundario,.confirmacao-cancelar,.aval-cancelar,.admin-fechar,.botao-texto,.atd-item:not(.ativo),.item-admin-excluir) { background:var(--admin-secundario); color:var(--admin-texto); }
+.admin-ui :is(.dashboard-conteudo,.admin-modal,.confirmacao-caixa) :is(.admin-perigo,.confirmacao-excluir,.aval-excluir,.btn-deletar-item,[data-confirmacao-perigo="true"][type="submit"]) { background:var(--admin-perigo); color:#fff; }
+.admin-ui .admin-titulo-acoes { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:14px; margin-bottom:24px; }
+.admin-ui .admin-filtros { display:flex; flex-wrap:wrap; align-items:end; gap:12px; margin:16px 0; }
+.admin-ui .admin-filtros label { display:grid; gap:5px; flex:1 1 155px; font-weight:700; font-size:13px; }
+.admin-ui .admin-filtros label:first-child { flex:2 1 220px; }
+.admin-ui .admin-filtros :is(input,select), .admin-ui .admin-form :is(input:not([type=checkbox],[type=hidden]),textarea,select) { box-sizing:border-box; width:100%; min-width:0; min-height:39px; padding:9px 11px; border:1px solid var(--admin-borda); border-radius:var(--admin-raio); background:var(--admin-superficie); color:var(--admin-texto); font:inherit; }
+.admin-ui .admin-contagem { flex-basis:100%; font-size:12px; color:var(--admin-texto); }
+.admin-ui .admin-tabela-rolagem { overflow-x:auto; max-width:100%; }
+.admin-ui .dashboard-conteudo table { width:100%; border-collapse:collapse; background:var(--admin-superficie); color:var(--admin-texto); font-size:14px; }
+.admin-ui .dashboard-conteudo table :is(th,td) { padding:12px; text-align:left; vertical-align:middle; border-bottom:1px solid var(--admin-borda); }
+.admin-ui .dashboard-conteudo table th { background:var(--admin-secundario); white-space:nowrap; font-weight:800; }
+.admin-ui .dashboard-conteudo table tr[hidden] { display:none; }
+.admin-ui .dashboard-conteudo table td:last-child { min-width:90px; }
+.admin-ui .admin-miniatura { width:66px; height:78px; object-fit:contain; border-radius:8px; background:var(--admin-secundario); }
+.admin-ui .admin-acoes { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.admin-ui .admin-acoes form { margin:0; }
+/* Mesma caixa e overlay do componente de confirmação. */
+.admin-ui dialog.confirmacao-dialog { padding:0; border:0; border-radius:22px; background:transparent; color:var(--admin-texto); width:min(94vw, 420px); max-height:90dvh; overflow:auto; }
+.admin-ui dialog.admin-modal { width:min(94vw, 650px); }
+.admin-ui dialog.confirmacao-dialog::backdrop { background:rgba(30,51,44,.55); backdrop-filter:blur(3px); }
+.admin-ui dialog.confirmacao-dialog .confirmacao-caixa { box-sizing:border-box; width:100%; max-height:90dvh; overflow:auto; padding:26px; background:var(--admin-superficie); color:var(--admin-texto); border:1px solid var(--admin-borda); border-radius:22px; font-family:Nunito,sans-serif; }
+.admin-ui .admin-modal-topo { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:15px; }
+.admin-ui .admin-modal-topo h2 { margin:0; }
+.admin-ui .admin-modal .confirmacao-acoes { justify-content:flex-end; }
+.admin-ui .admin-form label { display:grid; gap:5px; }
+.admin-ui .admin-form .admin-check { display:flex; align-items:center; gap:8px; }
+.admin-ui .caracteristicas-boneca { border:1px solid var(--admin-borda); border-radius:var(--admin-raio); padding:12px; min-width:0; }
+.admin-ui .admin-caracteristica-entrada { display:grid; grid-template-columns:1fr 1.3fr auto; align-items:end; gap:8px; }
+.admin-ui .admin-tags { display:flex; gap:7px; flex-wrap:wrap; margin:12px 0; }
+.admin-ui .admin-tag { display:inline-flex; align-items:center; gap:5px; padding:4px 7px 4px 10px; background:var(--admin-secundario); color:var(--admin-texto); border:1px solid var(--admin-borda); border-radius:999px; overflow-wrap:anywhere; font-size:13px; }
+.admin-ui .admin-tag button { min-height:25px; min-width:25px; padding:2px 5px; border-radius:50%; background:transparent; color:inherit; }
+.admin-ui .admin-ajuda { font-size:12px; margin:8px 0; }
+.admin-ui .admin-erro { color:#b85e69; margin:4px 0; }
+.admin-ui .item-admin-imagem { width:70px; height:80px; min-width:70px; background:var(--admin-secundario); border-radius:8px; display:grid; place-items:center; }
+.admin-ui .item-admin-imagem img { width:100%; height:80px; object-fit:contain; }
+.admin-ui .atd-lista { min-width:0; }
+.admin-ui .atd-lista table { table-layout:fixed; }
+.admin-ui .atd-lista table td { overflow-wrap:anywhere; }
+.admin-ui .atd-lista .atd-item { display:table-row; cursor:pointer; }
+.admin-ui .atd-lista .atd-item[hidden] { display:none; }
+.admin-ui .atd-lista .atd-item.ativo { background:var(--admin-secundario); color:var(--admin-texto); }
+.admin-ui .atd-lista .atd-item button { width:100%; text-align:left; }
+html[data-tema="escuro"] .admin-ui .dashboard-conteudo :is(.atd-abas .selecionada,.clientes-abas .ativo,.pag-abas .ativo) { background:var(--admin-primario); color:var(--admin-primario-texto); border-color:var(--destaque-noturno); }
+html[data-tema="escuro"] .admin-ui :is(.modal-overlay,.confirmacao-fundo) .confirmacao-caixa { background:var(--admin-superficie); color:var(--admin-texto); border-color:var(--admin-borda); }
+html[data-tema="escuro"] .admin-ui .confirmacao-caixa :is(h2,p,label) { color:var(--admin-texto); }
+/* Editor visual: não modificar os botões que representam cores reais de peças. */
+html[data-tema="escuro"] .admin-ui.bodyPersonalizar :is(.btn-abrir-modal,.btn-abrir-modal-editar,.btn-card-add,.btn-editar-item,.armario-finalizar,.cores-acao,.botao-verde,.modal-overlay button[type=submit]) { background:var(--admin-primario); color:var(--admin-primario-texto); border-color:var(--admin-borda); }
+html[data-tema="escuro"] .admin-ui .modal-overlay :is(button[type=submit],.btn-salvar,.btn-cadastrar,.btn-editar,.btn-confirmar) { background:var(--admin-primario); color:var(--admin-primario-texto); border-color:var(--admin-borda); }
+@media(max-width:900px){.admin-ui .dashboard-layout > .dashboard-conteudo{padding:24px 16px 60px;}.admin-ui .admin-caracteristica-entrada{grid-template-columns:1fr 1fr auto;}}
+@media(max-width:480px){.admin-ui .admin-caracteristica-entrada{grid-template-columns:1fr auto;}.admin-ui .admin-caracteristica-entrada label:first-child{grid-column:1/-1;}.admin-ui dialog.confirmacao-dialog .confirmacao-caixa{padding:18px;}}
+.admin-ui .dashboard-conteudo table .item-card.item-admin { display:table-row; }
+.admin-ui .dashboard-conteudo table .item-card.item-admin[hidden] { display:none; }
+.admin-ui .atd-lista table th:last-child,.admin-ui .atd-lista table td:last-child { width:64px; min-width:0; text-align:center; padding-inline:6px; }
+.admin-ui .atd-lista table .atd-item { border:0; border-radius:0; }
+.admin-ui .atd-lista table .atd-item.ativo button { background:var(--admin-primario); color:var(--admin-primario-texto); }
+.admin-ui .admin-editor-modal .modal-content { border:1px solid var(--admin-borda); border-radius:22px; background:var(--admin-superficie); color:var(--admin-texto); }
+.admin-ui .admin-editor-modal { background:rgba(30,51,44,.55); backdrop-filter:blur(3px); }
+.admin-ui .admin-editor-modal .modal-header { border-color:var(--admin-borda); }
+.admin-ui .admin-editor-modal :is(.btn-modal-salvar,.ancoras-acoes button,.close-btn) { border-radius:var(--admin-raio); border:1px solid var(--admin-borda); background:var(--admin-primario); color:var(--admin-primario-texto); }
+html[data-tema="escuro"] .admin-ui .dashboard-conteudo :is(button,.botao-verde,.pag-botao):not(.admin-perigo,.confirmacao-excluir,.aval-excluir,.btn-deletar-item,.admin-secundario,.botao-texto,.item-admin-excluir,.atd-item:not(.ativo),[data-confirmacao-perigo="true"]):hover { background:var(--admin-primario); color:var(--admin-primario-texto); }
+html[data-tema="escuro"] .admin-ui :is(.dashboard-menu,.admin-modal,.admin-editor-modal) :is(.close-btn,.admin-fechar,.confirmacao-cancelar) { background:var(--admin-secundario); color:var(--admin-texto); border-color:var(--admin-borda); }
+
+html[data-tema="escuro"] .admin-ui.bodyPersonalizar :is(button.categoria,.linhaSubCat button,.corpos-tamanhos button,.btn-modal-salvar,.cores-armario-numero[aria-expanded="true"],.pontos-lista button.ativo) { background:var(--admin-primario); color:var(--admin-primario-texto); border-color:var(--admin-borda); }
+
+.admin-ui .dashboard-conteudo :is(.dashboard-botao-secundario,.pag-botao.secundario,.checkout-botao-secundario) { background:var(--admin-secundario); color:var(--admin-texto); }
+.admin-ui .admin-modal .aval-foto { display:block; max-width:100%; max-height:320px; object-fit:contain; margin:10px auto; }
+.admin-ui .admin-modal .aval-produto-modal { display:flex; align-items:center; gap:12px; }
+.admin-ui .admin-modal .aval-produto-modal img { max-width:72px; max-height:86px; object-fit:contain; }
+.admin-ui .admin-modal .confirmacao-form p { margin:0 0 8px; }
+.admin-ui .dashboard-conteudo table :is(th,td):last-child { text-align:center; }
+.admin-ui .dashboard-conteudo table .admin-acoes { justify-content:center; }
+
+/* Estado da vitrine, independente da disponibilidade de estoque. */
+.admin-ui .admin-visibilidade { display:inline-block; padding:4px 9px; border:1px solid var(--admin-borda); border-radius:999px; font-size:12px; font-weight:800; white-space:nowrap; }
+.admin-ui .admin-visibilidade[data-ativo="true"] { background:var(--admin-primario); color:var(--admin-primario-texto); }
+.admin-ui .admin-visibilidade[data-ativo="false"] { background:var(--admin-secundario); color:var(--admin-texto); }
+.admin-ui .admin-feedback:empty { display:none; }
+.admin-ui .admin-feedback { padding:10px 12px; border:1px solid var(--admin-borda); border-radius:var(--admin-raio); color:var(--admin-texto); }
+.admin-ui .admin-feedback.admin-erro { color:var(--admin-texto); border-color:#b85e69; }

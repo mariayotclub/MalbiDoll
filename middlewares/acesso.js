@@ -20,7 +20,6 @@ export function exigirAdmin(req, res, next) {
 }
 
 export function csrf(req, res, next) {
-    if (req.path === '/webhooks/mercadopago') return next();
     if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
         return next();
     }

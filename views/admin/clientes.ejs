@@ -6,7 +6,7 @@
     <title>Clientes | Malbi Doll</title><%- include('../../components/lojaHead') %><link rel="stylesheet" href="/styles/clientesAdmin.css">
     <link rel="stylesheet" href="/styles/dashboardNavegacao.css">
   </head>
-  <body><%- include('../../components/cabecalho') %>
+  <body class="admin-ui"><%- include('../../components/cabecalho') %>
     <div class="dashboard-layout">
       <%- include('../../components/dashboardMenu', { paginaAtual: '/admin/clientes' }) %>
       <main class="dashboard-conteudo dashboard-pagina clientes-main">
@@ -88,38 +88,5 @@
           </table>
     </div><% } %></main>
     </div>
-    <dialog id="modalBloqueio" class="clientes-modal">
-      <form method="post" id="formBloqueio">
-        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-        <input type="hidden" name="acao" id="acaoBloqueio">
-        <div class="bloqueio-modal-topo">
-          <div class="bloqueio-modal-icone" aria-hidden="true">!</div>
-          <div>
-            <h2 id="tituloBloqueio">Bloquear conta</h2>
-            <p id="nomeBloqueio">
-            </p>
-          </div>
-        </div>
-        <div id="camposBloqueio">
-          <label>Motivo do bloqueio<select name="motivo" id="motivoBloqueio">
-              <option value="">Selecione</option>
-              <option value="fraude">Suspeita de fraude</option>
-              <option value="seguranca">Segurança da conta</option>
-              <option value="abuso">Abuso da plataforma</option>
-              <option value="conteudo">Conteúdo inadequado</option>
-              <option value="termos">Violação dos termos</option>
-              <option value="solicitacao">Solicitação do cliente</option>
-            </select>
-          </label>
-          <label>Detalhes para o cliente (opcional)<textarea name="detalhes" maxlength="200" rows="4" placeholder="Explique o motivo do bloqueio...">
-            </textarea>
-            <small>Esses detalhes serão exibidos ao cliente bloqueado.</small>
-          </label>
-        </div>
-        <div class="modal-acoes">
-          <button type="button" id="cancelarBloqueio">Cancelar</button>
-          <button type="submit" id="confirmarBloqueio">Confirmar</button>
-        </div>
-      </form>
-    </dialog><script>const modal=document.getElementById('modalBloqueio');document.querySelectorAll('.abrir-bloqueio').forEach(b=>b.addEventListener('click',()=>{const bloqueado=b.dataset.bloqueado==='true';document.getElementById('formBloqueio').action='/admin/clientes/'+encodeURIComponent(b.dataset.id)+'/bloqueio';document.getElementById('acaoBloqueio').value=bloqueado?'desbloquear':'bloquear';document.getElementById('tituloBloqueio').textContent=bloqueado?'Desbloquear conta':'Bloquear conta';document.getElementById('nomeBloqueio').textContent=b.dataset.nome;document.getElementById('camposBloqueio').hidden=bloqueado;document.getElementById('motivoBloqueio').required=!bloqueado;modal.showModal()}));document.getElementById('cancelarBloqueio').onclick=()=>modal.close();</script></body>
+    <%- include('../../components/modalAdmin',{id:'modalBloqueio',titulo:'Bloquear conta',conteudo:include('../../components/formBloqueioAdmin')}) %><script>const modal=document.getElementById('modalBloqueio');document.querySelectorAll('.abrir-bloqueio').forEach(b=>b.addEventListener('click',()=>{const bloqueado=b.dataset.bloqueado==='true';document.getElementById('formBloqueio').action='/admin/clientes/'+encodeURIComponent(b.dataset.id)+'/bloqueio';document.getElementById('acaoBloqueio').value=bloqueado?'desbloquear':'bloquear';document.getElementById('modalBloqueio-titulo').textContent=bloqueado?'Desbloquear conta':'Bloquear conta';document.getElementById('nomeBloqueio').textContent=b.dataset.nome;document.getElementById('camposBloqueio').hidden=bloqueado;document.getElementById('motivoBloqueio').required=!bloqueado;modal.showModal()}));document.getElementById('cancelarBloqueio').onclick=()=>modal.close();</script></body>
 </html>

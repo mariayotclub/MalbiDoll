@@ -57,6 +57,9 @@
           <p class="produto-descricao">
             <%= boneca.descricao || 'Uma boneca especial da coleção Malbi Doll.' %>
           </p>
+          <% const rotulos={cor_pele:'Cor da pele',cor_cabelo:'Cor do cabelo',cor_olhos:'Cor dos olhos',genero:'Gênero',tipo:'Tipo',tamanho:'Tamanho (cm)',pcd:'PCD',extra:'Outras características'};
+          const grupos=boneca.caracteristicas_categorizadas || Object.fromEntries(Object.keys(rotulos).filter(k=>k!=='extra'&&boneca[k]!=null&&boneca[k]!=='').map(k=>[k,[k==='pcd'?(boneca[k]?'sim':'nao'):String(boneca[k])]]).concat([['extra',boneca.caracteristicas_extras||[]]])); %>
+          <% if(Object.values(grupos).some(v=>v.length)){ %><dl class="produto-caracteristicas"><% for(const [k,v] of Object.entries(grupos)){if(!v.length)continue; %><dt><strong><%= rotulos[k] || k %></strong></dt><dd><%= v.map(x=>k==='pcd'&&x==='nao'?'Não':x).join(', ') %></dd><% } %></dl><% } %>
           <p class="produto-preco">
             <%= moeda(boneca.preco) %>
           </p>
@@ -184,7 +187,7 @@
         </div>
       </section>
     </main>
-    <%- include('../../components/carrinho') %>
+    
     <script>
       document.querySelectorAll('[data-denuncia-abrir]').forEach(botao => botao.addEventListener('click', () => document.getElementById(botao.dataset.denunciaAbrir).showModal()));
       document.querySelectorAll('.denuncia-dialogo').forEach(dialogo => {

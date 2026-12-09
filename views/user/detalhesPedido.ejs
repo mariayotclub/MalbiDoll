@@ -11,44 +11,58 @@
       <h1>Detalhes do pedido</h1>
       <button type="button" data-abrir-atendimento class="botao-verde">Preciso de ajuda</button>
       <section class="checkout-card checkout-pedido">
-        <h2>Pedido <%= pedido.numero %></h2>
-        <p><%= new Date(pedido.criado_em).toLocaleString('pt-BR') %></p>
-        <% const status = { aguardando: 'Aguardando preparação', em_producao: 'Em produção', pronto: 'Pronto para envio', enviado: 'Enviado — aguardando entrega', entregue: 'Entregue', cancelado: 'Cancelado' }; %>
-        <p>
-          <strong>Status do pedido:</strong> <%= status[pedido.producao_status] || pedido.producao_status.replaceAll('_', ' ') %></p>
-        <% if (pedido.enviado_em) { %><p>Enviado em: <%= new Date(pedido.enviado_em).toLocaleString('pt-BR') %></p><% } %>
-        <% if (pedido.producao_status === 'entregue') { %>
-          <p>Entrega confirmada em <%= pedido.entregue_em ? new Date(pedido.entregue_em).toLocaleString('pt-BR') : 'data não informada' %> (<%= pedido.entrega_confirmada_por === 'cliente' ? 'pelo cliente' : pedido.entrega_confirmada_por === 'administrador' ? 'pela administração' : 'confirmação registrada' %>).</p>
-        <% } else if (pedido.producao_status === 'enviado') { %>
-          <form method="post" action="/pedidos/<%= encodeURIComponent(pedido.numero) %>/entregue" onsubmit="return confirm('Você confirma que recebeu este pedido?')">
-            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-            <button type="submit" class="checkout-botao">Confirmar recebimento</button>
+        <header class="pedido-resumo-superior">
+          <div><h2>Pedido <%= pedido.numero %></h2><p><%= new Date(pedido.criado_em).toLocaleString('pt-BR') %></p></div>
+          <div><span class="pedido-status"><%= pedido.rotuloStatus %></span><p><strong><%= moeda(pedido.total) %></strong></p></div>
+        </header>
+        <% const pagamentoRotulos={aguardando:'Aguardando pagamento',pendente:'Pendente / em análise',pago:'Aprovado',aprovado:'Aprovado',recusado:'Recusado',cancelado:'Cancelado',expirado:'Expirado',reembolsado:'Reembolsado',contestacao:'Em contestação'}; %>
+        <p><strong>Pagamento:</strong> <%= pagamentoRotulos[pedido.pagamento_status] || pedido.pagamento_status %> · <%= {a_definir:'A definir',cartao:'Cartão',pix:'Pix',boleto:'Boleto'}[pedido.pagamento_metodo] || pedido.pagamento_metodo %></p>
+      </section>
+      <section class="checkout-card pedido-bloco">
+        <h2>Itens do pedido</h2>
+        <% for(const grupo of pedido.grupos) { %>
+          <section class="pedido-grupo-cliente">
+            <h3><%= grupo.nome %></h3>
+            <p class="checkout-nota"><%= rotulos[grupo.status] %></p>
+            <%- include('../../components/itensPedido', { grupo, moeda }) %>
+          </section>
+        <% } %>
+      </section>
+      <section class="checkout-card pedido-bloco">
+        <h2>Acompanhamento do pedido</h2>
+        <% if(pedido.statusAtual==='cancelado') { %><p>Pedido cancelado.</p><% } else { %>
+          <% const atual=pedido.fluxo.indexOf(pedido.statusAtual); %>
+          <div class="pedido-timeline-rolagem"><ol class="pedido-timeline" aria-label="Etapas do pedido">
+            <% pedido.fluxo.forEach((st,i)=>{ %>
+              <li class="<%= i===atual?'atual':i<atual?'concluida':'pendente' %>" <%- i===atual?'aria-current="step"':'' %>>
+                <span class="pedido-timeline-marcador"><% if(i===atual){ %><img class="pedido-flor-girando" src="/assets/logoMalbi_verde.svg" alt=""><% } else { %><span class="pedido-circulo" aria-hidden="true"></span><% } %></span>
+                <span class="pedido-timeline-rotulo"><%= rotulos[st] %></span>
+              </li>
+            <% }); %>
+          </ol></div>
+        <% } %>
+        <% if(pedido.dataMinimaEnvio && !pedido.enviado_em && pedido.statusAtual!=='cancelado') { %><p class="pedido-aviso-prazo">Envio a partir de <%= pedido.dataMinimaEnvio.toLocaleDateString('pt-BR') %>, após a preparação de todos os itens.</p><% } %>
+        <% if(pedido.enviado_em) { %><p>Enviado em: <%= new Date(pedido.enviado_em).toLocaleString('pt-BR') %></p><% } %>
+        <% if(pedido.statusAtual==='entregue') { %><p>Entrega confirmada em <%= pedido.entregue_em ? new Date(pedido.entregue_em).toLocaleString('pt-BR') : 'data não informada' %> (<%= pedido.entrega_confirmada_por==='cliente'?'pelo cliente':pedido.entrega_confirmada_por==='administrador'?'pela administração':'confirmação registrada' %>).</p>
+        <% } else if(pedido.statusAtual==='enviado') { %>
+          <form method="post" action="/pedidos/<%= encodeURIComponent(pedido.numero) %>/entregue" data-confirmacao="Você confirma que recebeu todos os itens deste pedido?" data-confirmacao-titulo="Confirmar recebimento?" data-confirmacao-acao="Confirmar">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>"><button type="submit" class="checkout-botao">Confirmar recebimento</button>
           </form>
         <% } %>
-        <% pedido.itens.forEach(item => { %>
-          <div class="checkout-linha">
-            <span><%= item.nome %>
-              <% if (Array.isArray(item.cores) && item.cores.length) { %>
-                <small class="cores-pedido"><%= item.cores.map((cor, i) => `Cor ${i + 1}: ${cor ?? "original"}`).join(' · ') %></small>
-              <% } %>
-            </span>
-            <strong><%= moeda(item.preco) %></strong>
-          </div>
-        <% }) %>
-        <div class="checkout-linha">
-          <span>Frete (<%= pedido.frete %>)</span>
-          <strong><%= moeda(pedido.valor_frete) %></strong>
-        </div>
-        <div class="checkout-linha checkout-total">
-          <span>Total</span>
-          <strong><%= moeda(pedido.total) %></strong>
-        </div>
-        <p>Entrega: <%= pedido.endereco.logradouro %>, <%= pedido.endereco.numero %> — <%= pedido.endereco.bairro %>, <%= pedido.endereco.cidade %>/<%= pedido.endereco.estado %> · <%= pedido.endereco.cep %></p>
-        <p>Pagamento: <%= pedido.pagamento_metodo %> — <%= pedido.pagamento_status %></p>
-        <% if (pedido.pagamento_ambiente === 'legado') { %><p>Pedido demonstrativo anterior à integração.</p><% } else { %>
-          <% if (pedido.pagamento_ambiente === 'teste') { %><p>Pagamento em ambiente de testes.</p><% } %>
-          <% if (pedido.producao_status !== 'cancelado' && !['pago','reembolsado'].includes(pedido.pagamento_status)) { %><a class="checkout-botao" href="/pedidos/<%= encodeURIComponent(pedido.numero) %>/pagar">Consultar ou realizar pagamento</a><% } %>
-        <% } %>
+      </section>
+      <section class="checkout-card pedido-bloco">
+        <h2>Entrega</h2>
+        <p><strong>Destinatário:</strong> <%= pedido.cliente_nome %></p>
+        <p><%= [pedido.endereco.logradouro,pedido.endereco.numero,pedido.endereco.complemento,pedido.endereco.bairro,pedido.endereco.cidade,pedido.endereco.estado,pedido.endereco.cep].filter(Boolean).join(' · ') %></p>
+        <p><strong>Modalidade:</strong> <%= pedido.frete==='expresso'?'Expresso':'Econômico' %> (simulada)</p>
+      </section>
+      <section class="checkout-card pedido-bloco">
+        <h2>Resumo financeiro</h2>
+        <div class="checkout-linha"><span>Itens</span><strong><%= moeda(pedido.itens.reduce((t,i)=>t+Number(i.preco),0)) %></strong></div>
+        <div class="checkout-linha"><span>Frete</span><strong><%= moeda(pedido.valor_frete) %></strong></div>
+        <div class="checkout-linha checkout-total"><span>Total</span><strong><%= moeda(pedido.total) %></strong></div>
+        <% if(podeEditar){ %><a class="checkout-botao" href="/pedidos/<%= encodeURIComponent(pedido.numero) %>/editar">Editar pedido</a><% } else { %><p class="checkout-nota">Edição indisponível neste estágio do pedido ou pagamento.</p><% } %>
+        <% if (pedido.pagamento_ambiente === 'simulado') { %><p>Pagamento simulado — nenhum valor foi cobrado.</p><% } else { %><p>Registro de pagamento anterior à simulação. Consulte o atendimento se necessário.</p><% } %>
         <section class="checkout-reembolso">
           <h2>Reembolso</h2>
           <% if (reembolsoMensagem) { %><p role="status">Solicitação enviada para análise.</p><% } %>
@@ -61,7 +75,7 @@
             <a class="checkout-botao" href="/pedidos/<%= encodeURIComponent(pedido.numero) %>/reembolso">Acompanhar atendimento</a>
           <% } else if (chatReembolso) { %>
             <a class="checkout-botao" href="/pedidos/<%= encodeURIComponent(pedido.numero) %>?abrir_atendimento=1&amp;atendimento_id=<%= chatReembolso.id %>">Acompanhar atendimento</a>
-          <% } else if (pedido.pagamento_ambiente !== 'legado' && ['pago','aprovado'].includes(pedido.pagamento_status) && pedido.producao_status !== 'cancelado') { %>
+          <% } else if (pedido.pagamento_ambiente === 'simulado' && ['pago','aprovado'].includes(pedido.pagamento_status) && pedido.producao_status !== 'cancelado') { %>
             <button type="button" class="checkout-botao" id="abrirReembolso">Solicitar reembolso</button>
           <% } else { %><p>Não há solicitação de reembolso disponível para este pedido.</p><% } %>
           <% if (chatReembolso && (!solicitacao || solicitacao.status === 'pendente')) { %>

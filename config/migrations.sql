@@ -346,7 +346,8 @@ DO $$ DECLARE b record; BEGIN
  UPDATE bonecas_np SET cor_pele=cor_pele WHERE id=b.id;
  END LOOP;
 END $$;
--- Integracao financeira: Mercado Pago (teste/producao)
+-- Estrutura financeira histórica: preservada para compatibilidade com registros anteriores.
+-- Novos pedidos usam pagamento_ambiente=simulado; nenhuma integração externa é executada.
 -- Requer as tabelas das migracoes anteriores: pedidos, usuarios, bonecas_np,
 -- solicitacoes_reembolso e pagamento_historico. Nao recria nem apaga dados.
 ALTER TABLE bonecas_np ADD COLUMN IF NOT EXISTS estoque INTEGER CHECK (estoque >= 0);
@@ -412,4 +413,135 @@ BEGIN
 END $$;
 DROP TRIGGER IF EXISTS trg_movimentacao_estoque ON bonecas_np;
 CREATE TRIGGER trg_movimentacao_estoque AFTER INSERT OR UPDATE OF estoque, estoque_reservado ON bonecas_np FOR EACH ROW EXECUTE FUNCTION registrar_movimentacao_estoque();
+-- Características livres de bonecas prontas, sem alterar os filtros tipados.
+ALTER TABLE bonecas_np ADD COLUMN IF NOT EXISTS caracteristicas_extras TEXT[] NOT NULL DEFAULT '{}';
+COMMIT;
+
+-- Revisão geral: carrinho por conta, matérias-primas e bloqueio operacional permanente.
+BEGIN;
+CREATE TABLE IF NOT EXISTS carrinho_itens (
+ usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+ boneca_id INTEGER NOT NULL REFERENCES bonecas_np(id) ON DELETE CASCADE,
+ quantidade INTEGER NOT NULL CHECK (quantidade BETWEEN 1 AND 99),
+ PRIMARY KEY(usuario_id,boneca_id)
+);
+CREATE TABLE IF NOT EXISTS materias_primas (
+ id SERIAL PRIMARY KEY, nome VARCHAR(120) NOT NULL, categoria VARCHAR(80) NOT NULL,
+ unidade VARCHAR(12) NOT NULL CHECK(unidade IN ('un','g','kg','m','cm','ml','l')),
+ quantidade NUMERIC(14,3) NOT NULL CHECK(quantidade>=0),
+ estoque_minimo NUMERIC(14,3) NOT NULL DEFAULT 0 CHECK(estoque_minimo>=0),
+ observacoes VARCHAR(500) NOT NULL DEFAULT '', versao INTEGER NOT NULL DEFAULT 0,
+ criado_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+ CHECK(unidade<>'un' OR (quantidade=trunc(quantidade) AND estoque_minimo=trunc(estoque_minimo)))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS materias_primas_nome_categoria_idx ON materias_primas(lower(nome),lower(categoria));
+ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS edicao_bloqueada BOOLEAN NOT NULL DEFAULT false;
+UPDATE pedidos SET edicao_bloqueada=true WHERE etapa_producao>0 OR producao_status<>'aguardando';
+COMMIT;
+BEGIN;
+ALTER TABLE bonecas_np ADD COLUMN IF NOT EXISTS caracteristicas_categorizadas JSONB;
+COMMIT;
+BEGIN;
+CREATE OR REPLACE FUNCTION bloquear_edicao_pedido() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF TG_OP='UPDATE' THEN
+   NEW.edicao_bloqueada := OLD.edicao_bloqueada OR NEW.edicao_bloqueada;
+ END IF;
+ IF NEW.etapa_producao>0 OR NEW.producao_status<>'aguardando' THEN NEW.edicao_bloqueada := true; END IF;
+ RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS trg_bloquear_edicao_pedido ON pedidos;
+CREATE TRIGGER trg_bloquear_edicao_pedido BEFORE INSERT OR UPDATE OF etapa_producao,producao_status,edicao_bloqueada ON pedidos FOR EACH ROW EXECUTE FUNCTION bloquear_edicao_pedido();
+CREATE OR REPLACE FUNCTION padronizar_caracteristicas_categorizadas() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE grupo record; entrada text; resultado jsonb; valores jsonb; padrao text;
+BEGIN
+ IF NEW.caracteristicas_categorizadas IS NULL THEN RETURN NEW; END IF;
+ resultado := '{}'::jsonb;
+ FOR grupo IN SELECT * FROM jsonb_each(NEW.caracteristicas_categorizadas) LOOP
+  valores := '[]'::jsonb;
+  FOR entrada IN SELECT jsonb_array_elements_text(grupo.value) LOOP
+   padrao := entrada;
+   IF grupo.key IN ('cor_pele','cor_cabelo','cor_olhos','genero','tipo','tamanho') THEN
+    padrao := reutilizar_caracteristica_boneca(grupo.key,entrada);
+   END IF;
+   IF NOT valores @> jsonb_build_array(padrao) THEN valores := valores || jsonb_build_array(padrao); END IF;
+  END LOOP;
+  resultado := resultado || jsonb_build_object(grupo.key,valores);
+ END LOOP;
+ NEW.caracteristicas_categorizadas := resultado;
+ RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS trg_padronizar_caracteristicas_categorizadas ON bonecas_np;
+CREATE TRIGGER trg_padronizar_caracteristicas_categorizadas BEFORE INSERT OR UPDATE OF caracteristicas_categorizadas ON bonecas_np FOR EACH ROW EXECUTE FUNCTION padronizar_caracteristicas_categorizadas();
+COMMIT;
+-- Permissões das novas estruturas para o papel padrão da aplicação, quando existente.
+DO $$ BEGIN
+ IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='malbidoll') THEN
+  GRANT SELECT, INSERT, UPDATE, DELETE ON carrinho_itens, materias_primas TO malbidoll;
+  GRANT USAGE, SELECT ON SEQUENCE materias_primas_id_seq TO malbidoll;
+ END IF;
+END $$;
+
+-- CRUD de opções de características de bonecas prontas (inclui opções extras).
+BEGIN;
+ALTER TABLE boneca_caracteristicas DROP CONSTRAINT IF EXISTS boneca_caracteristicas_campo_check;
+ALTER TABLE boneca_caracteristicas ADD CONSTRAINT boneca_caracteristicas_campo_check CHECK (campo IN ('cor_pele','cor_cabelo','cor_olhos','genero','tipo','tamanho','extra'));
+-- Preserva opções de bonecas já cadastradas, inclusive depois de desmarcadas.
+DO $$ DECLARE opcao record; BEGIN
+ FOR opcao IN
+  SELECT 'extra'::text AS campo, unnest(caracteristicas_extras) AS valor FROM bonecas_np
+  UNION SELECT j.key,v.valor FROM bonecas_np b CROSS JOIN LATERAL jsonb_each(COALESCE(b.caracteristicas_categorizadas,'{}'::jsonb)) j CROSS JOIN LATERAL jsonb_array_elements_text(j.value) v(valor)
+ LOOP
+  IF opcao.campo IN ('cor_pele','cor_cabelo','cor_olhos','genero','tipo','tamanho','extra') THEN
+   PERFORM reutilizar_caracteristica_boneca(opcao.campo,opcao.valor);
+  END IF;
+ END LOOP;
+END $$;
+DO $$ BEGIN
+ IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='malbidoll') THEN
+  GRANT SELECT, INSERT, UPDATE, DELETE ON boneca_caracteristicas TO malbidoll;
+ END IF;
+END $$;
+COMMIT;
+
+-- Fluxos independentes de preparação e envio único (inclui pedidos mistos).
+BEGIN;
+ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS etapas_itens JSONB NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE pedidos DROP CONSTRAINT IF EXISTS pedidos_tipo_check;
+ALTER TABLE pedidos ADD CONSTRAINT pedidos_tipo_check CHECK (tipo IN ('np','personalizada','misto'));
+-- Uma embalagem concluída no sistema anterior não comprova a emissão de nota fiscal.
+UPDATE pedidos SET producao_status = CASE WHEN tipo='np' THEN 'em_separacao' ELSE 'em_producao' END,
+  etapa_producao = CASE WHEN tipo='np' THEN 1 ELSE 2 END
+WHERE producao_status IN ('separado','conferido','embalado','pronto','producao_finalizada')
+   OR (tipo='personalizada' AND producao_status='em_producao' AND etapa_producao=1 AND etapas_itens='{}'::jsonb);
+-- Imagens NP copiadas na compra, sem vínculo com a exclusão do produto original.
+CREATE TABLE IF NOT EXISTS pedido_imagens_np (
+  pedido_id BIGINT NOT NULL REFERENCES pedidos(id) ON DELETE CASCADE,
+  boneca_id INTEGER NOT NULL,
+  imagem BYTEA NOT NULL,
+  PRIMARY KEY(pedido_id,boneca_id)
+);
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='malbidoll') THEN
+    GRANT SELECT, INSERT, UPDATE, DELETE ON pedido_imagens_np TO malbidoll;
+  END IF;
+END $$;
+COMMIT;
+
+-- Carrinho: configurações independentes de bonecas e peças avulsas.
+BEGIN;
+CREATE TABLE IF NOT EXISTS carrinho_personalizacoes (
+ id SERIAL PRIMARY KEY,
+ usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+ modo TEXT NOT NULL CHECK (modo IN ('boneca','item')),
+ configuracao JSONB NOT NULL CHECK (jsonb_typeof(configuracao)='object'),
+ quantidade INTEGER NOT NULL DEFAULT 1 CHECK (quantidade BETWEEN 1 AND 99)
+);
+CREATE INDEX IF NOT EXISTS carrinho_personalizacoes_usuario_idx ON carrinho_personalizacoes(usuario_id);
+DO $$ BEGIN
+ IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='malbidoll') THEN
+  GRANT SELECT, INSERT, UPDATE, DELETE ON carrinho_personalizacoes TO malbidoll;
+  GRANT USAGE, SELECT ON SEQUENCE carrinho_personalizacoes_id_seq TO malbidoll;
+ END IF;
+END $$;
 COMMIT;

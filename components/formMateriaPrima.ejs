@@ -1,0 +1,11 @@
+<form method="post" class="admin-form confirmacao-form" action="/admin/estoque/materias-primas<%= materia.id ? '/'+materia.id+'/editar' : '' %>">
+ <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+ <% if(materia.id){ %><input type="hidden" name="versao" value="<%= materia.versao %>"><% } %>
+ <label>Nome<input required name="nome" maxlength="120" value="<%= materia.nome || '' %>"></label>
+ <label>Categoria / tipo<input required name="categoria" maxlength="80" value="<%= materia.categoria || '' %>"></label>
+ <label>Unidade<select name="unidade"><% for(const u of ['un','g','kg','m','cm','ml','l']){ %><option value="<%= u %>" <%= materia.unidade===u?'selected':'' %>><%= u %></option><% } %></select></label>
+ <label>Quantidade<input type="number" required name="quantidade" min="0" max="99999999999.999" step="0.001" value="<%= materia.quantidade ?? 0 %>"></label>
+ <label>Estoque mínimo<input type="number" required name="estoque_minimo" min="0" max="99999999999.999" step="0.001" value="<%= materia.estoque_minimo ?? 0 %>"></label>
+ <label>Observações<textarea name="observacoes" maxlength="500"><%= materia.observacoes || '' %></textarea></label>
+ <div class="confirmacao-acoes"><button type="button" class="confirmacao-cancelar" data-admin-fechar>Cancelar</button><button type="submit" class="confirmacao-salvar">Salvar</button></div>
+</form>

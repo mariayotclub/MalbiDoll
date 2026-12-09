@@ -21,40 +21,4 @@
   color: var(--texto);
   font: inherit;
 }
-.itens-grade {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-  gap: 16px;
-}
-.item-admin {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  min-width: 0;
-  padding: 12px;
-  border: 1px solid var(--rosa-terroso);
-  border-radius: 15px;
-  background: var(--creme);
-  overflow-wrap: anywhere;
-}
-.item-admin[hidden] { display: none; }
-.item-admin-imagem {
-  display: grid;
-  place-items: center;
-  height: 150px;
-  border-radius: 10px;
-  background: #f7f5f3;
-  color: #40544d;
-}
-.item-admin-imagem img { width: 100%; height: 150px; object-fit: contain; }
-.item-admin h2 { font: 600 18px Fredoka, sans-serif; margin: 6px 0 0; }
-.item-admin-acoes { display: flex; gap: 8px; margin-top: auto; padding-top: 10px; }
-.item-admin-acoes button { flex: 1; padding: 8px 12px; font-size: 14px; }
-.item-admin-excluir {
-  border: 1px solid var(--rosa-terroso);
-  border-radius: 999px;
-  color: var(--texto);
-  background: transparent;
-  font-weight: 800;
-}
 #statusItens { min-height: 1.5em; }

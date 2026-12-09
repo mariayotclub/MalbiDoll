@@ -154,11 +154,6 @@
   outline-offset: 2px;
 }
 
-.dashboard-indisponivel {
-  opacity: .55;
-  cursor: default;
-}
-
 .dashboard-subitens .admin-contador {
   display: inline-flex;
   justify-content: center;
@@ -221,14 +216,6 @@ html[data-tema="escuro"] .dashboard-subitens .admin-contador {
 
 /* Painéis com tabelas e múltiplas colunas devem ocupar o espaço restante. */
 @media (max-width: 1150px) {
-  .dashboard-pagina.atd-admin .atd-layout {
-    grid-template-columns: minmax(200px, 300px) minmax(0, 1fr);
-  }
-
-  .dashboard-pagina.atd-admin .atd-detalhes {
-    grid-column: 1 / -1;
-  }
-
   .dashboard-pagina.pagamentos-admin .pag-indicadores,
   .dashboard-pagina.aval-admin .aval-metricas {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -267,13 +254,6 @@ html[data-tema="escuro"] .dashboard-subitens .admin-contador {
     padding: 25px 16px 65px;
   }
 
-  .dashboard-pagina.atd-admin .atd-layout {
-    grid-template-columns: 1fr;
-  }
-
-  .dashboard-pagina.atd-admin .atd-detalhes {
-    grid-column: auto;
-  }
 }
 
 /* Editor administrativo em tela cheia: lista visível sem alterar as camadas da boneca. */

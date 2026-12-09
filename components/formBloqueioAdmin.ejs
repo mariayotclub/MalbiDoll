@@ -1,0 +1,26 @@
+<form method="post" id="formBloqueio" class="confirmacao-form admin-form">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <input type="hidden" name="acao" id="acaoBloqueio">
+        <p id="nomeBloqueio"></p>
+        <div id="camposBloqueio">
+          <label>Motivo do bloqueio<select name="motivo" id="motivoBloqueio">
+              <option value="">Selecione</option>
+              <option value="fraude">Suspeita de fraude</option>
+              <option value="seguranca">Segurança da conta</option>
+              <option value="abuso">Abuso da plataforma</option>
+              <option value="conteudo">Conteúdo inadequado</option>
+              <option value="termos">Violação dos termos</option>
+              <option value="solicitacao">Solicitação do cliente</option>
+            </select>
+          </label>
+          <label>Detalhes para o cliente (opcional)<textarea name="detalhes" maxlength="200" rows="4" placeholder="Explique o motivo do bloqueio...">
+            </textarea>
+            <small>Esses detalhes serão exibidos ao cliente bloqueado.</small>
+          </label>
+        </div>
+        <div class="confirmacao-acoes">
+          <button type="button" id="cancelarBloqueio" class="confirmacao-cancelar">Cancelar</button>
+          <button type="submit" id="confirmarBloqueio" class="confirmacao-salvar">Confirmar</button>
+        </div>
+      </form>
+    
