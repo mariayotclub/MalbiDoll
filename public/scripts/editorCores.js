@@ -36,7 +36,7 @@ for (const editor of document.querySelectorAll('[data-editor-cores]')) {
       const cabecalho = document.createElement('div');
       cabecalho.className = 'cores-cabecalho';
       const titulo = document.createElement('strong');
-      titulo.textContent = `Cor ${i + 1} · path ${i + 1}`;
+      titulo.textContent = `Cor ${i + 1}`;
       const adicionar = botao('+', `Adicionar opção à Cor ${i + 1}`, () => {
         marcarAlteracao();
         grupo.push('#FFFFFF');
@@ -44,7 +44,7 @@ for (const editor of document.querySelectorAll('[data-editor-cores]')) {
       });
       adicionar.disabled = grupo.length >= LIMITE_CORES;
       cabecalho.append(titulo, adicionar);
-      // Remover a última categoria evita deslocar o path das demais.
+
       if (i === grupos.length - 1) {
         cabecalho.append(botao('×', `Remover Cor ${i + 1}`, () => {
           marcarAlteracao();

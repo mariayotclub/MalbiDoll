@@ -36,7 +36,7 @@
             <strong><%= indicadores.pagos %></strong>
           </div>
           <div class="dashboard-metrica">
-            <span>Faturamento simulado</span>
+            <span>Faturamento</span>
             <strong><%= moeda(indicadores.faturamento) %></strong>
           </div>
           <div class="dashboard-metrica">
@@ -60,12 +60,11 @@
             <strong><%= indicadores.entregues %></strong>
           </div>
         </div>
-        <p class="dashboard-nota">O faturamento considera exclusivamente pagamentos simulados. Nenhum valor real foi recebido.</p>
 
         <section class="dashboard-graficos" aria-label="Desempenho da loja">
           <div class="dashboard-secao dashboard-grafico">
             <div class="dashboard-secao-topo">
-              <h2>Faturamento mensal simulado</h2>
+              <h2>Faturamento mensal</h2>
               <a href="/admin/pagamentos">Pagamentos</a>
             </div>
             <% const maiorReceita = Math.max(1, ...receitaMensal.map(mes => Number(mes.total) || 0)); %>
@@ -186,7 +185,7 @@
                     <td><%= ({np:'Boneca NP',personalizada:'Personalizada',misto:'Misto'})[pedido.tipo] %></td>
                     <td><%= new Date(pedido.criado_em).toLocaleDateString('pt-BR') %></td>
                     <td><%= moeda(pedido.total) %></td>
-                    <td><%= pedido.pagamento_status %> (<%= pedido.pagamento_ambiente %>)</td>
+                    <td><%= pedido.pagamento_status %></td>
                     <td><%= pedido.producao_status %></td>
                   </tr>
                 <% }) %>

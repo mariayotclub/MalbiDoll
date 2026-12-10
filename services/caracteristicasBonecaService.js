@@ -10,24 +10,24 @@ export function validarOpcao(body) {
   }
   return {campo,valor};
 }
-// Inclui registros legados e todas as características categorizadas, não apenas a primeira.
+
 const usadas = `SELECT v.campo,v.valor FROM bonecas_np b CROSS JOIN LATERAL (VALUES
  ('cor_pele',b.cor_pele::text),('cor_cabelo',b.cor_cabelo::text),('cor_olhos',b.cor_olhos::text),
  ('genero',b.genero::text),('tipo',b.tipo::text),('tamanho',b.tamanho::text)) v(campo,valor) WHERE v.valor IS NOT NULL AND btrim(v.valor)<>''
  UNION ALL SELECT 'extra',unnest(caracteristicas_extras) FROM bonecas_np
  UNION ALL SELECT j.key,v.valor FROM bonecas_np b CROSS JOIN LATERAL jsonb_each(COALESCE(b.caracteristicas_categorizadas,'{}'::jsonb)) j CROSS JOIN LATERAL jsonb_array_elements_text(j.value) v(valor)`;
-// Tamanho legado pode estar formatado como 25.00 e a opção nova como 25.
+
 const chave = (campo,valor) => `CASE WHEN ${campo}='tamanho' AND ${valor} ~ '^[0-9]+([.][0-9]+)?$' THEN trim_scale(${valor}::numeric)::text ELSE normalizar_caracteristica_boneca(${valor}) END`;
 export async function listarOpcoes(db) {
   return (await db.query(`WITH opcoes AS (SELECT campo,valor,0 AS prioridade FROM boneca_caracteristicas UNION ALL SELECT campo,valor,1 FROM (${usadas}) u), unicas AS (SELECT DISTINCT ON (campo,${chave('campo','valor')}) campo,valor FROM opcoes WHERE valor IS NOT NULL AND btrim(valor)<>'' ORDER BY campo,${chave('campo','valor')},prioridade,valor) SELECT campo,CASE WHEN campo='tamanho' THEN ${chave('campo','valor')} ELSE valor END AS valor FROM unicas ORDER BY campo,valor`)).rows;
 }
 export async function criarOpcao(db, {campo,valor}) {
-  // A mesma chave normalizada é utilizada pelo gatilho já existente.
+
   const {rows} = await db.query('SELECT reutilizar_caracteristica_boneca($1,$2) AS valor',[campo,valor]);
   return {campo,valor:campo==='tamanho'?valor:rows[0].valor};
 }
-// Remoção global: limpa as representações categorizadas e legadas antes de
-// excluir a opção do catálogo, para que os gatilhos não a recriem.
+
+
 export async function excluirOpcao(db, {campo,valor}) {
   if (!campos.has(campo)) throw new Error('Categoria inválida.');
   const c = await db.connect();
@@ -50,7 +50,7 @@ export async function excluirOpcao(db, {campo,valor}) {
         WHERE NOT (${corresponde('e.valor')}) ORDER BY e.ordem)
         WHERE EXISTS (SELECT 1 FROM unnest(b.caracteristicas_extras) e(valor) WHERE ${corresponde('e.valor')})`,params);
     } else {
-      // campo vem de uma lista fechada; o valor continua parametrizado.
+
       const restante=`b.caracteristicas_categorizadas->($1::text)->>0`;
       await c.query(`UPDATE bonecas_np b SET ${campo}=${campo==='tamanho'?`(${restante})::numeric`:restante}
         WHERE ${corresponde(`b.${campo}::text`)}`,params);
@@ -60,8 +60,7 @@ export async function excluirOpcao(db, {campo,valor}) {
   }catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
 }
 
-// Uma aba antiga não pode recriar implicitamente uma opção apagada por outro
-// administrador. O bloqueio é compartilhado com a exclusão global.
+
 export async function salvarBonecaComCatalogo(db, boneca, salvar) {
   const c=await db.connect();
   try {

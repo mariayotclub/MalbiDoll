@@ -1,9 +1,27 @@
+<link rel="stylesheet" href="/styles/rodape.css">
 <footer class="malbi-rodape">
-  <div>
-  </div>
-  <nav aria-label="Ajuda">
-    <strong>Ajuda</strong>
-    <button type="button" data-abrir-atendimento>Central de atendimento</button>
-    <a href="/sobre">Sobre nós</a>
+  <div class="rodape-colunas">
+    <div class="rodape-marca">
+      <a class="rodape-logo" href="/">
+        <img src="/assets/logoMalbi_branco.svg" alt="">
+        <span>Malbi Doll</span>
+      </a>
+      <p>Bonecas feitas para representar histórias, afetos e a beleza de ser quem você é.</p>
+    </div>
+    <nav aria-label="Informações institucionais" class="rodape-coluna">
+      <h2>Institucional</h2>
+      <a href="/sobre">Sobre nós</a>
+      <a href="/termos">Termos e políticas</a>
+      <a href="/termos#privacidade">Política de privacidade</a>
+      <a href="/termos#devolucoes">Trocas e devoluções</a>
     </nav>
+    <div class="rodape-coluna">
+      <h2>Atendimento</h2>
+      <% if (typeof emailContato !== 'undefined' && emailContato) { %><a href="mailto:<%= emailContato %>"><%= emailContato %></a><% } else { %><span>E-mail de contato indisponível.</span><% } %>
+    </div>
+  </div>
+  <div class="rodape-final">
+    <span>© <%= new Date().getFullYear() %> Malbi Doll. Todos os direitos reservados.</span>
+    <span>Feito com carinho, no Brasil.</span>
+  </div>
 </footer>

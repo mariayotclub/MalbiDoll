@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <%- include('../../components/lojaHead') %>
+    <link rel="stylesheet" href="/styles/checkout.css">
+    <title>Publicar avaliações | Malbi Doll</title>
+  </head>
+  <body>
+    <%- include('../../components/cabecalho') %>
+    <main class="loja-main publicar-avaliacoes">
+      <nav class="trilha" aria-label="Navegação"><a href="/pedidos/<%= encodeURIComponent(pedido.numero) %>">Detalhes do pedido</a> / Avaliações</nav>
+      <h1>Publicar avaliações</h1>
+      <p>Pedido #<%= pedido.numero %> · Entregue</p>
+      <p>Conte como foi sua experiência com cada produto recebido.</p>
+      <% if (publicada) { %><p role="status">Sua avaliação foi publicada.</p><% } %>
+      <% if (!itens.length) { %><p>Nenhum produto disponível para avaliação.</p><% } %>
+      <% for (const item of itens) { %>
+        <div data-avaliacao-item="<%= item.chave %>">
+        <% if (item.avaliacao) { %>
+          <article class="avaliacao-card">
+            <h2><%= item.nome %></h2>
+            <p>Avaliação publicada</p>
+            <div class="estrelas" aria-label="Nota <%= item.avaliacao.estrelas %> de 5"><%= '★'.repeat(item.avaliacao.estrelas) %><%= '☆'.repeat(5-item.avaliacao.estrelas) %></div>
+            <p><%= item.avaliacao.comentario %></p>
+            <% if (item.avaliacao.tem_foto) { %><img class="foto-avaliacao" src="/avaliacoes/<%= item.avaliacao.id %>/foto" alt="Foto da avaliação"><% } %>
+            <% if (item.avaliacao.resposta_admin) { %><div class="resposta-loja"><strong>Resposta da Malbi Doll</strong><p><%= item.avaliacao.resposta_admin %></p></div><% } %>
+            <%- include('../../components/acoesAvaliacao', { avaliacao: item.avaliacao, origem: 'pedido' }) %>
+          </article>
+        <% } else { %>
+          <form class="form-avaliacao" method="post" action="/pedidos/<%= encodeURIComponent(pedido.numero) %>/avaliar" enctype="multipart/form-data">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <input type="hidden" name="item_chave" value="<%= item.chave %>">
+            <h2><%= item.nome %></h2>
+            <p>Quantidade: <%= item.quantidade %></p>
+            <%- include('../../components/itensPedido', { grupo: item.grupo, moeda }) %>
+            <fieldset class="campo-estrelas">
+              <legend>Sua nota (0 a 5 estrelas)</legend>
+              <div class="estrelas-escolha">
+                <% for (let nota=0; nota<=5; nota++) { %><label><input type="radio" name="estrelas" value="<%= nota %>" <%= nota===5?'checked':'' %> required><span><%= nota %> ★</span></label><% } %>
+              </div>
+            </fieldset>
+            <label>Comentário<textarea name="comentario" maxlength="2000" rows="5" required></textarea></label>
+            <label>Foto opcional (PNG, JPG, WebP ou GIF, até 3 MB)<input type="file" name="foto" accept="image/png,image/jpeg,image/webp,image/gif"></label>
+            <button type="submit" class="botao-verde">Publicar avaliação</button>
+          </form>
+        <% } %>
+        </div>
+      <% } %>
+      <a href="/pedidos/<%= encodeURIComponent(pedido.numero) %>">Voltar ao pedido</a>
+    </main>
+    <script src="/scripts/avaliacoesCliente.js" defer></script>
+    <%- include('../../components/rodape') %>
+  </body>
+</html>

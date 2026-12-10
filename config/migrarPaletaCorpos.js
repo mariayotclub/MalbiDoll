@@ -24,7 +24,7 @@ try {
   console.log(`Paleta compartilhada disponível para ${corpos.length} corpos (${paleta.length} categorias de cor).`);
 } catch (erro) {
   if (cliente) await cliente.query('ROLLBACK');
-  console.error('Migração não concluída:', erro.message);
+  console.error(erro.message);
   process.exitCode = 1;
 } finally {
   cliente?.release();

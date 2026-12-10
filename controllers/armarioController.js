@@ -77,8 +77,8 @@ const armarioController = {
 
       res.render(pagina, { categorias, itens, isAdmin, corpoPadrao, tamanhosCorpo });
     } catch (erro) {
-      console.error("Erro ao carregar armário:", erro);
-      res.status(500).send("Erro ao carregar o armário.");
+      console.error(erro);
+      res.status(500).send("Erro interno.");
     }
   },
 
@@ -96,8 +96,8 @@ const armarioController = {
         }))
       });
     } catch (erro) {
-      console.error('Erro ao listar âncoras dos corpos:', erro);
-      return res.status(500).json({ error: 'Não foi possível carregar as âncoras dos corpos.' });
+      console.error(erro);
+      return res.status(500).json({ error: 'Erro interno.' });
     }
   },
 
@@ -122,8 +122,8 @@ const armarioController = {
       }
       res.send(item.imagem);
     } catch (erro) {
-      console.error("Erro ao buscar SVG:", erro);
-      res.status(500).send("Erro ao carregar SVG.");
+      console.error(erro);
+      res.status(500).send("Erro interno.");
     }
   },
 
@@ -134,7 +134,7 @@ const armarioController = {
       const item = await ItemModel.buscarItemPorId(id);
       if (!item) return res.status(404).json({ error: 'Item não encontrado' });
       return res.json({ pontos_referencia: item.pontos_referencia || {} });
-    } catch { return res.status(500).json({ error: 'Erro ao buscar pontos' }); }
+    } catch { return res.status(500).json({ error: 'Erro interno.' }); }
   },
 
   async adicionarItem(req, res) {
@@ -193,10 +193,10 @@ const armarioController = {
         criado.id,
         `Item de personalização cadastrado: ${criado.nome} (${Number(criado.preco).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}).`
       );
-      if (req.get("accept") === "application/json") return res.json({ sucesso: true });
+      if (req.get("accept") === "application/json") return res.json({ sucesso: true, id: criado.id });
       res.redirect(req.body.origem === "itens" ? "/admin/itens" : "/armario");
     } catch (erro) {
-      console.error("Erro ao adicionar item:", erro);
+      console.error(erro);
       res.status(400).send(erro.message);
     }
   },
@@ -258,10 +258,10 @@ const armarioController = {
           ? `${atualizado.nome}: ${valor(anterior.preco)} → ${valor(atualizado.preco)}.`
           : `Item de personalização atualizado: ${atualizado.nome}.`
       );
-      if (req.get("accept") === "application/json") return res.json({ sucesso: true });
+      if (req.get("accept") === "application/json") return res.json({ sucesso: true, id: atualizado.id });
       res.redirect(req.body.origem === "itens" ? "/admin/itens" : "/armario");
     } catch (erro) {
-      console.error("Erro ao editar item:", erro);
+      console.error(erro);
       res.status(400).send(erro.message);
     }
   },
@@ -286,9 +286,9 @@ const armarioController = {
         message: "Item excluído com sucesso!"
       });
     } catch (erro) {
-      console.error("Erro ao excluir item:", erro);
+      console.error(erro);
       res.status(500).json({
-        error: "Erro ao excluir item."
+        error: "Erro interno."
       });
     }
   }

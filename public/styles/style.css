@@ -95,9 +95,6 @@ body {
   cursor: pointer;
   transition: transform 0.2s ease;
 }
-#bonecaContainer svg path.line {
-  fill: #1B1263 !important;
-}
 /*Categorias e títulos*/
 button.categoria {
   background-color: #1a4d38;

@@ -28,6 +28,7 @@
                   <th>Pedido</th>
                   <th>Cliente</th>
                   <th>Tipo</th>
+                  <th>Transportadora / serviço</th>
                   <th>Enviado em</th>
                   <th>Situação</th><% if (aba === 'andamento') { %><th>Ações</th><% } else { %><th>Entregue em</th>
                     <th>Confirmado por</th><% } %></tr>
@@ -37,11 +38,12 @@
                   <tr>
                     <td>
                       <%= pedido.numero %>
-                      <% if (pedido.tipo !== 'np' && Array.isArray(pedido.itens) && pedido.itens.some(item => Array.isArray(item.cores) && item.cores.length)) { %>
+                      <% if (pedido.tipo !== 'np' && Array.isArray(pedido.itens) && pedido.itens.some(item => item.cilios_ocultos || (Array.isArray(item.cores) && item.cores.length))) { %>
                         <details class="cores-entrega">
-                          <summary>Cores dos itens</summary>
-                          <% pedido.itens.filter(item => Array.isArray(item.cores) && item.cores.length).forEach(item => { %>
+                          <summary>Personalização dos itens</summary>
+                          <% pedido.itens.filter(item => item.cilios_ocultos || (Array.isArray(item.cores) && item.cores.length)).forEach(item => { %>
                             <div><strong><%= item.nome %></strong>
+                              <% if (item.cilios_ocultos) { %><small>Sem cílios</small><% } %>
                               <%- include('../../components/coresPedido', { cores: item.cores }) %>
                             </div>
                           <% }); %>
@@ -50,6 +52,7 @@
                     </td>
                     <td><%= pedido.cliente_nome %></td>
                     <td><%= ({np:'Boneca NP',personalizada:'Personalizada',misto:'Misto'})[pedido.tipo] %></td>
+                    <td><%= pedido.frete_cotacao ? pedido.frete : pedido.frete==='expresso'?'Expresso':'Econômico' %><% if(pedido.frete_cotacao){ %><br><small><%= pedido.frete_cotacao.prazo %> dias úteis</small><% } %></td>
                     <td><%= pedido.enviado_em ? new Date(pedido.enviado_em).toLocaleString('pt-BR') : 'Não informado' %></td>
                     <td><%= aba === 'historico' ? 'Entregue' : 'Enviado' %></td>
                     <% if (aba === 'andamento') { %>
@@ -61,12 +64,12 @@
                       </td>
                     <% } else { %>
                       <td><%= pedido.entregue_em ? new Date(pedido.entregue_em).toLocaleString('pt-BR') : 'Não informado' %></td>
-                      <td><%= pedido.entrega_confirmada_por === 'cliente' ? 'Cliente' : pedido.entrega_confirmada_por === 'administrador' ? 'Administrador' : 'Não informado' %></td>
+                      <td><%= pedido.entrega_confirmada_por === 'cliente' ? 'Cliente' : pedido.entrega_confirmada_por === 'administrador' ? 'Administrador' : pedido.entrega_confirmada_por === 'simulacao' ? 'Evento de entrega' : 'Não informado' %></td>
                     <% } %>
                   </tr>
                 <% } %>
                 <% if (!lista.length) { %><tr>
-                    <td colspan="<%= aba === 'andamento' ? 6 : 7 %>">Nenhum pedido nesta aba.</td>
+                    <td colspan="<%= aba === 'andamento' ? 7 : 8 %>">Nenhum pedido nesta aba.</td>
                 </tr><% } %>
               </tbody>
             </table>
@@ -74,7 +77,7 @@
         </section>
       <% } %>
       <script>
-        (() => {
+        window.malbiAbasEntregas = (abaInicial = new URLSearchParams(location.search).get('aba')) => {
         const botoes = document.querySelectorAll('.entregas-aba');
         const paineis = document.querySelectorAll('.entregas-painel');
         function selecionar(aba) {
@@ -82,8 +85,9 @@
         paineis.forEach(p => p.hidden = p.dataset.painel !== aba);
         }
         botoes.forEach(b => b.addEventListener('click', () => selecionar(b.dataset.aba)));
-        selecionar(new URLSearchParams(location.search).get('aba') === 'historico' ? 'historico' : 'andamento');
-        })();
+        selecionar(abaInicial === 'historico' ? 'historico' : 'andamento');
+        };
+        window.malbiAbasEntregas();
       </script>
     </main>
     </div>

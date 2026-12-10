@@ -1,11 +1,11 @@
 import { JSDOM } from 'jsdom';
-import { normalizarPaletas } from '../public/scripts/paletasItem.js';
+import { normalizarPaletas, pathsColoriveis } from '../public/scripts/paletasItem.js';
 
 export function validarPaletaSvg(paletas, imagem, nome = 'Item') {
   if (!paletas.length) return;
   const dom = new JSDOM(imagem, { contentType: 'image/svg+xml' });
   try {
-    const quantidade = dom.window.document.querySelectorAll('path').length;
+    const quantidade = pathsColoriveis(dom.window.document).length;
     if (paletas.length > quantidade) {
       throw new Error(`${nome}: o SVG permite somente ${quantidade} categorias de cor. Ajuste o SVG ou a paleta compartilhada.`);
     }
@@ -14,7 +14,7 @@ export function validarPaletaSvg(paletas, imagem, nome = 'Item') {
   }
 }
 
-// Une opções por camada, sem mudar a ordem dos paths nem apagar cores existentes.
+
 export function unirPaletasCorpos(corpos) {
   const grupos = [];
   for (const corpo of corpos) {

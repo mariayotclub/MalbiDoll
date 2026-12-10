@@ -1,4 +1,4 @@
-// Chaves distinguem bonecas prontas e configurações salvas, mesmo com IDs iguais.
+
 export function validarSelecaoCarrinho(selecao, carrinho) {
   if (!Array.isArray(selecao) || !selecao.length || selecao.length > 100) throw new Error('Selecione pelo menos um produto (máximo de 100 linhas).');
   const mapa = new Map(carrinho.map(i=>[i.chave,i]));

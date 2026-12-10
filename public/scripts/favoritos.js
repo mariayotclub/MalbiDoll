@@ -13,7 +13,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     method: 'POST',
                     headers: { 'x-csrf-token': botao.dataset.csrf }
                 });
-                if (!resposta.ok) throw new Error('Não foi possível atualizar os favoritos.');
+                if (!resposta.ok) throw new Error('Erro interno.');
                 const { favoritado } = await resposta.json();
                 botao.dataset.favoritado = String(favoritado);
                 botao.setAttribute('aria-pressed', String(favoritado));

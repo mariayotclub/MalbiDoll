@@ -12,15 +12,18 @@
         <img class="checkout-logo" src="/assets/logoMalbi_verde.svg" alt="Malbi Doll">
         <h1>Vamos ajudar com sua solicitação!</h1>
         <p>Pedido #<%= pedido.numero %></p>
-        <p>Continue para o atendimento para informar o motivo do reembolso e acompanhar a análise.</p>
-        <form method="post" action="/pedidos/<%= encodeURIComponent(pedido.numero) %>/reembolso">
+        <p>Informe o motivo do reembolso. Enviaremos uma mensagem ao e-mail do pedido para dar continuidade à análise. Se precisar, responda à mensagem com fotografias do produto.</p>
+        <form class="reembolso-form" method="post" action="/pedidos/<%= encodeURIComponent(pedido.numero) %>/reembolso">
           <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-          <button class="checkout-botao" type="submit">Continuar para o atendimento</button>
+          <p><label for="motivo">Motivo *</label></p>
+          <select id="motivo" name="motivo" required><option value="">Selecione</option><% motivos.forEach(motivo => { %><option value="<%= motivo %>"><%= motivo %></option><% }); %></select>
+          <p><label for="detalhes">Descrição *</label></p>
+          <textarea id="detalhes" name="detalhes" rows="5" maxlength="3000" required></textarea>
+          <p><button class="checkout-botao" type="submit">Solicitar reembolso</button></p>
         </form>
         <a href="/pedidos/<%= encodeURIComponent(pedido.numero) %>">Voltar ao pedido</a>
       </section>
     </main>
     <%- include('../../components/rodape') %>
-    <%- include('../../components/chatAtendimento') %>
   </body>
 </html>

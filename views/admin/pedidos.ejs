@@ -15,22 +15,23 @@
       <%- include('../../components/dashboardMenu', { paginaAtual: '/admin/pedidos' }) %>
       <main class="dashboard-conteudo dashboard-pagina loja-main secao-loja">
       <h1>Pedidos</h1>
-      <p>Ambiente de demonstração: os pagamentos são simulados e não representam transações reais.</p>
-      <form method="get" action="/admin/pedidos" class="pedidos-filtros">
-        <select name="tipo" aria-label="Filtrar tipo de boneca">
+      <form method="get" action="/admin/pedidos" class="admin-filtros">
+        <label>Pesquisa<input type="search" name="busca" value="<%= busca %>" placeholder="Número ou cliente" aria-label="Buscar pedidos"></label>
+        <label>Tipo<select name="tipo" aria-label="Filtrar tipo de boneca">
           <% for(const [v,l] of [['','Todos os tipos'],['np','Contém bonecas NP'],['personalizada','Contém personalizadas'],['misto','Pedidos mistos']]) { %><option value="<%= v %>" <%= tipo===v?'selected':'' %>><%= l %></option><% } %>
-        </select>
-        <input name="busca" value="<%= busca %>" placeholder="Número ou cliente" aria-label="Buscar pedidos">
-        <select name="status" aria-label="Filtrar produção">
+        </select></label>
+        <label>Produção<select name="status" aria-label="Filtrar produção">
           <option value="">Todos os status</option>
           <% for (const st of ['aguardando','em_separacao','em_analise','em_producao','em_preparacao','nota_fiscal_emitida']) { %>
             <option value="<%= st %>" <%= status === st ? 'selected' : '' %>><%= rotulos[st] %></option>
           <% } %>
-        </select>
+        </select></label>
+        <label>Pagamento<select name="pagamento" aria-label="Pagamento"><option value="">Todos</option><option value="pago" <%= pagamento==='pago'?'selected':'' %>>Pago</option><option value="aprovado" <%= pagamento==='aprovado'?'selected':'' %>>Aprovado</option></select></label>
         <button type="submit">Filtrar</button>
+        <a class="admin-limpar" href="/admin/pedidos">Limpar filtros</a>
       </form>
       <div class="pedidos-tabela-rolagem">
-        <table class="pedidos-tabela">
+        <table class="pedidos-tabela" data-filtro-proprio>
           <thead>
             <tr>
               <th>Pedido / data</th>
@@ -83,7 +84,7 @@
                         <% } %>
                       </div>
                     <% } %>
-                    <p><strong>Frete:</strong> <%= moeda(pedido.valor_frete) %></p>
+                    <p><strong>Frete:</strong> <%= moeda(pedido.valor_frete) %><% if(pedido.frete_cotacao){ %> · <%= pedido.frete %> · <%= pedido.frete_cotacao.prazo %> dias úteis<% } %></p>
                     <% if(pedido.dataMinimaEnvio) { %><p>Envio permitido a partir de <%= pedido.dataMinimaEnvio.toLocaleString('pt-BR') %>.</p><% } %>
                     <form method="post" action="/admin/pedidos/<%= pedido.id %>/status" data-confirmacao="Todos os itens deste pedido serão enviados juntos e transferidos para Entregas." data-confirmacao-titulo="Confirmar envio?" data-confirmacao-acao="Confirmar envio">
                       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
@@ -102,9 +103,9 @@
         </table>
       </div>
       <nav class="pedidos-paginacao">
-        <% if (pagina > 1) { %><a href="?tipo=<%= tipo %>&pagina=<%= pagina-1 %>&status=<%= encodeURIComponent(status) %>&busca=<%= encodeURIComponent(busca) %>">Anterior</a><% } %>
+        <% if (pagina > 1) { %><a href="?tipo=<%= tipo %>&pagina=<%= pagina-1 %>&status=<%= encodeURIComponent(status) %>&busca=<%= encodeURIComponent(busca) %>&pagamento=<%= encodeURIComponent(pagamento) %>">Anterior</a><% } %>
         <span>Página <%= pagina %> de <%= paginas %></span>
-        <% if (pagina < paginas) { %><a href="?tipo=<%= tipo %>&pagina=<%= pagina+1 %>&status=<%= encodeURIComponent(status) %>&busca=<%= encodeURIComponent(busca) %>">Próxima</a><% } %>
+        <% if (pagina < paginas) { %><a href="?tipo=<%= tipo %>&pagina=<%= pagina+1 %>&status=<%= encodeURIComponent(status) %>&busca=<%= encodeURIComponent(busca) %>&pagamento=<%= encodeURIComponent(pagamento) %>">Próxima</a><% } %>
       </nav>
     </main>
     </div>

@@ -61,13 +61,6 @@ const LojaModel = {
     return rows[0]?.foto;
   },
 
-  async avaliar({ id, nome, usuarioId, estrelas, comentario, foto }) {
-    await pool.query(`
-    INSERT INTO avaliacoes_np (boneca_id, nome, usuario_id, estrelas, comentario, foto)
-    VALUES ($1, $2, $3, $4, $5, $6)
-  `, [id, nome, usuarioId, estrelas, comentario, foto]);
-  },
-
   async favoritos(usuarioId) {
     const { rows } = await pool.query(`
     SELECT b.id, b.nome, b.estoque FROM favoritos_np f
@@ -132,7 +125,7 @@ const LojaModel = {
     return rowCount;
   },
 
-  // Alteração isolada: não regrava estoque, imagem ou características.
+
   async definirVisibilidade(id, ativo) {
     const { rows } = await pool.query(`
       UPDATE bonecas_np SET ativo = $2 WHERE id = $1
@@ -146,7 +139,7 @@ const LojaModel = {
     try {
       await c.query('BEGIN');
       await c.query('SELECT id FROM bonecas_np WHERE id=$1 FOR UPDATE',[id]);
-      const reserva = await c.query("SELECT 1 FROM pedidos WHERE estoque_reservado AND tipo='np' AND itens @> $1::jsonb LIMIT 1",[JSON.stringify([{id:Number(id)}])]);
+      const reserva = await c.query("SELECT 1 FROM bonecas_np WHERE id=$1 AND estoque_reservado>0",[id]);
       if(reserva.rowCount) throw new Error('Existe uma reserva de estoque para esta boneca. Desative o anúncio em vez de excluir.');
       const {rowCount}=await c.query('DELETE FROM bonecas_np WHERE id=$1',[id]);
       await c.query('COMMIT');

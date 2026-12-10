@@ -16,12 +16,14 @@
         <a class="<%= aba==='denuncias'?'ativo':'' %>" href="/admin/clientes?aba=denuncias">Denúncias <%- include('../../components/contadorAdmin', { quantidade: contadoresAdmin?.clientes || 0 }) %></a>
         <a class="<%= aba==='arquivadas'?'ativo':'' %>" href="/admin/clientes?aba=arquivadas">Arquivadas</a>
       </nav>
-      <% if(aba==='clientes'){ %><form method="get" class="clientes-busca">
-          <input name="busca" value="<%= busca %>" placeholder="Nome, username ou e-mail">
-          <button>Buscar</button>
+      <% if(aba==='clientes'){ %><form method="get" class="admin-filtros">
+          <label>Pesquisa<input type="search" name="busca" value="<%= busca %>" placeholder="Nome, username ou e-mail"></label>
+          <label>Status<select name="status" aria-label="Status"><option value="">Todos</option><option value="ativa" <%= statusConta==='ativa'?'selected':'' %>>Ativa</option><option value="bloqueada" <%= statusConta==='bloqueada'?'selected':'' %>>Bloqueada</option></select></label>
+          <button type="submit">Filtrar</button>
+        <a class="admin-limpar" href="/admin/clientes">Limpar filtros</a>
         </form>
         <div class="clientes-tabela">
-          <table>
+          <table data-filtro-proprio>
             <thead>
               <tr>
                 <th>Cliente</th>
@@ -88,5 +90,5 @@
           </table>
     </div><% } %></main>
     </div>
-    <%- include('../../components/modalAdmin',{id:'modalBloqueio',titulo:'Bloquear conta',conteudo:include('../../components/formBloqueioAdmin')}) %><script>const modal=document.getElementById('modalBloqueio');document.querySelectorAll('.abrir-bloqueio').forEach(b=>b.addEventListener('click',()=>{const bloqueado=b.dataset.bloqueado==='true';document.getElementById('formBloqueio').action='/admin/clientes/'+encodeURIComponent(b.dataset.id)+'/bloqueio';document.getElementById('acaoBloqueio').value=bloqueado?'desbloquear':'bloquear';document.getElementById('modalBloqueio-titulo').textContent=bloqueado?'Desbloquear conta':'Bloquear conta';document.getElementById('nomeBloqueio').textContent=b.dataset.nome;document.getElementById('camposBloqueio').hidden=bloqueado;document.getElementById('motivoBloqueio').required=!bloqueado;modal.showModal()}));document.getElementById('cancelarBloqueio').onclick=()=>modal.close();</script></body>
+    <%- include('../../components/modalAdmin',{id:'modalBloqueio',titulo:'Bloquear conta',conteudo:include('../../components/formBloqueioAdmin')}) %><script>const modal=document.getElementById('modalBloqueio');document.addEventListener('click',e=>{const b=e.target.closest('.abrir-bloqueio');if(!b)return;const bloqueado=b.dataset.bloqueado==='true';document.getElementById('formBloqueio').action='/admin/clientes/'+encodeURIComponent(b.dataset.id)+'/bloqueio';document.getElementById('acaoBloqueio').value=bloqueado?'desbloquear':'bloquear';document.getElementById('modalBloqueio-titulo').textContent=bloqueado?'Desbloquear conta':'Bloquear conta';document.getElementById('nomeBloqueio').textContent=b.dataset.nome;document.getElementById('camposBloqueio').hidden=bloqueado;document.getElementById('motivoBloqueio').required=!bloqueado;modal.showModal()});document.getElementById('cancelarBloqueio').onclick=()=>modal.close();</script></body>
 </html>

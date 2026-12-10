@@ -31,6 +31,12 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     filtrar();
   });
+  document.getElementById('limparFiltrosItens').addEventListener('click', () => {
+    pesquisa.value = '';
+    categoria.value = '';
+    categoria.dispatchEvent(new Event('change'));
+    pesquisa.focus();
+  });
   pesquisa.addEventListener('input', filtrar);
   subcategoria.addEventListener('change', filtrar);
   document.addEventListener('malbi:itens-atualizados', filtrar);
@@ -38,10 +44,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
   async function atualizarLista() {
     const resposta = await fetch('/admin/itens', { cache: 'no-store' });
-    if (!resposta.ok) throw new Error('Não foi possível atualizar a lista.');
+    if (!resposta.ok) throw new Error('Erro interno.');
     const pagina = new DOMParser().parseFromString(await resposta.text(), 'text/html');
     const novaLista = pagina.getElementById('listaItens');
-    if (!novaLista) throw new Error('Não foi possível atualizar a lista.');
+    if (!novaLista) throw new Error('Erro interno.');
     const novasCategorias = pagina.getElementById('categoriasData');
     if (novasCategorias) {
       const dados = JSON.parse(novasCategorias.dataset.categorias);
@@ -68,7 +74,7 @@ document.addEventListener('DOMContentLoaded', () => {
         headers: { Accept: 'application/json' }
       });
       if (!resposta.ok) throw new Error(await resposta.text());
-      if (!(await resposta.json()).sucesso) throw new Error('Não foi possível salvar.');
+      if (!(await resposta.json()).sucesso) throw new Error('Erro interno.');
       salvo = true;
       form.closest('.modal-overlay').style.display = 'none';
       form.reset();

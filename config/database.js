@@ -2,14 +2,7 @@ import "dotenv/config";
 import pg from "pg";
 
 const { Pool } = pg;
-const isVercel = process.env.VERCEL === "1";
 const databaseUrl = process.env.DATABASE_URL?.trim();
-
-if (isVercel && !databaseUrl) {
-    throw new Error(
-        "DATABASE_URL não configurada na Vercel."
-    );
-}
 
 let config;
 

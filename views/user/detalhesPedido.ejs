@@ -8,12 +8,13 @@
   <body>
     <%- include('../../components/cabecalho') %>
     <main class="checkout-main">
+      <nav class="trilha" aria-label="Navegação"><a href="/pedidos">Meus pedidos</a> / Detalhes do pedido</nav>
       <h1>Detalhes do pedido</h1>
-      <button type="button" data-abrir-atendimento class="botao-verde">Preciso de ajuda</button>
+      <% if (typeof emailContato !== 'undefined' && emailContato) { %><a class="botao-verde" href="mailto:<%= emailContato %>?subject=<%= encodeURIComponent('Pedido #'+pedido.numero) %>">Preciso de ajuda</a><% } %>
       <section class="checkout-card checkout-pedido">
         <header class="pedido-resumo-superior">
           <div><h2>Pedido <%= pedido.numero %></h2><p><%= new Date(pedido.criado_em).toLocaleString('pt-BR') %></p></div>
-          <div><span class="pedido-status"><%= pedido.rotuloStatus %></span><p><strong><%= moeda(pedido.total) %></strong></p></div>
+          <div><span class="pedido-status"><%= rotuloAcompanhamento(pedido) %></span><p><strong><%= moeda(pedido.total) %></strong></p></div>
         </header>
         <% const pagamentoRotulos={aguardando:'Aguardando pagamento',pendente:'Pendente / em análise',pago:'Aprovado',aprovado:'Aprovado',recusado:'Recusado',cancelado:'Cancelado',expirado:'Expirado',reembolsado:'Reembolsado',contestacao:'Em contestação'}; %>
         <p><strong>Pagamento:</strong> <%= pagamentoRotulos[pedido.pagamento_status] || pedido.pagamento_status %> · <%= {a_definir:'A definir',cartao:'Cartão',pix:'Pix',boleto:'Boleto'}[pedido.pagamento_metodo] || pedido.pagamento_metodo %></p>
@@ -30,7 +31,7 @@
       </section>
       <section class="checkout-card pedido-bloco">
         <h2>Acompanhamento do pedido</h2>
-        <% if(pedido.statusAtual==='cancelado') { %><p>Pedido cancelado.</p><% } else { %>
+        <% if(pedido.pagamento_ambiente==='teste'&&pedido.stripe_expira_em&&['aguardando','pendente'].includes(pedido.pagamento_status)) { %><p>O pedido será liberado para preparação após a confirmação do pagamento.</p><% } else if(pedido.statusAtual==='cancelado') { %><p>Pedido cancelado.</p><% } else { %>
           <% const atual=pedido.fluxo.indexOf(pedido.statusAtual); %>
           <div class="pedido-timeline-rolagem"><ol class="pedido-timeline" aria-label="Etapas do pedido">
             <% pedido.fluxo.forEach((st,i)=>{ %>
@@ -41,9 +42,10 @@
             <% }); %>
           </ol></div>
         <% } %>
-        <% if(pedido.dataMinimaEnvio && !pedido.enviado_em && pedido.statusAtual!=='cancelado') { %><p class="pedido-aviso-prazo">Envio a partir de <%= pedido.dataMinimaEnvio.toLocaleDateString('pt-BR') %>, após a preparação de todos os itens.</p><% } %>
+        <% if(pedido.dataMinimaEnvio && ['pago','aprovado'].includes(pedido.pagamento_status) && !pedido.enviado_em && pedido.statusAtual!=='cancelado') { %><p class="pedido-aviso-prazo">Envio a partir de <%= pedido.dataMinimaEnvio.toLocaleDateString('pt-BR') %>, após a preparação de todos os itens.</p><% } %>
         <% if(pedido.enviado_em) { %><p>Enviado em: <%= new Date(pedido.enviado_em).toLocaleString('pt-BR') %></p><% } %>
-        <% if(pedido.statusAtual==='entregue') { %><p>Entrega confirmada em <%= pedido.entregue_em ? new Date(pedido.entregue_em).toLocaleString('pt-BR') : 'data não informada' %> (<%= pedido.entrega_confirmada_por==='cliente'?'pelo cliente':pedido.entrega_confirmada_por==='administrador'?'pela administração':'confirmação registrada' %>).</p>
+        <% if(pedido.statusAtual==='entregue') { %><p>Entrega confirmada em <%= pedido.entregue_em ? new Date(pedido.entregue_em).toLocaleString('pt-BR') : 'data não informada' %> (<%= pedido.entrega_confirmada_por==='cliente'?'pelo cliente':pedido.entrega_confirmada_por==='administrador'?'pela administração':pedido.entrega_confirmada_por==='simulacao'?'por evento de entrega':'confirmação registrada' %>).</p>
+          <a class="checkout-botao" href="/pedidos/<%= encodeURIComponent(pedido.numero) %>/avaliar">Avaliar produtos</a>
         <% } else if(pedido.statusAtual==='enviado') { %>
           <form method="post" action="/pedidos/<%= encodeURIComponent(pedido.numero) %>/entregue" data-confirmacao="Você confirma que recebeu todos os itens deste pedido?" data-confirmacao-titulo="Confirmar recebimento?" data-confirmacao-acao="Confirmar">
             <input type="hidden" name="_csrf" value="<%= csrfToken %>"><button type="submit" class="checkout-botao">Confirmar recebimento</button>
@@ -54,15 +56,21 @@
         <h2>Entrega</h2>
         <p><strong>Destinatário:</strong> <%= pedido.cliente_nome %></p>
         <p><%= [pedido.endereco.logradouro,pedido.endereco.numero,pedido.endereco.complemento,pedido.endereco.bairro,pedido.endereco.cidade,pedido.endereco.estado,pedido.endereco.cep].filter(Boolean).join(' · ') %></p>
-        <p><strong>Modalidade:</strong> <%= pedido.frete==='expresso'?'Expresso':'Econômico' %> (simulada)</p>
+        <p><strong>Modalidade:</strong> <%= pedido.frete==='expresso'?'Expresso':pedido.frete==='economico'?'Econômico':pedido.frete %></p>
+        <% if(pedido.frete_cotacao) { %><p><strong>Prazo de transporte:</strong> até <%= pedido.frete_cotacao.prazo %> dias úteis após o envio.</p><% } %>
       </section>
       <section class="checkout-card pedido-bloco">
         <h2>Resumo financeiro</h2>
         <div class="checkout-linha"><span>Itens</span><strong><%= moeda(pedido.itens.reduce((t,i)=>t+Number(i.preco),0)) %></strong></div>
         <div class="checkout-linha"><span>Frete</span><strong><%= moeda(pedido.valor_frete) %></strong></div>
         <div class="checkout-linha checkout-total"><span>Total</span><strong><%= moeda(pedido.total) %></strong></div>
-        <% if(podeEditar){ %><a class="checkout-botao" href="/pedidos/<%= encodeURIComponent(pedido.numero) %>/editar">Editar pedido</a><% } else { %><p class="checkout-nota">Edição indisponível neste estágio do pedido ou pagamento.</p><% } %>
-        <% if (pedido.pagamento_ambiente === 'simulado') { %><p>Pagamento simulado — nenhum valor foi cobrado.</p><% } else { %><p>Registro de pagamento anterior à simulação. Consulte o atendimento se necessário.</p><% } %>
+        <% if(podeCancelar){ %>
+          <form method="post" action="/pedidos/<%= encodeURIComponent(pedido.numero) %>/cancelar" data-confirmacao="O pedido será cancelado definitivamente. Se o pagamento já tiver sido aprovado, o reembolso será solicitado." data-confirmacao-titulo="Cancelar pedido?" data-confirmacao-acao="Cancelar pedido" data-confirmacao-perigo="true">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <button type="submit" class="checkout-botao checkout-cancelar-pedido">Cancelar pedido</button>
+          </form>
+        <% } %>
+        <% if (pedido.pagamento_ambiente==='teste'&&pedido.stripe_expira_em) { %><p>Pagamento processado pela Stripe.</p><% if (['aguardando','pendente'].includes(pedido.pagamento_status)) { %><a href="/compra/confirmacao?numero=<%= encodeURIComponent(pedido.numero) %>" class="checkout-botao">Gerenciar pagamento</a><% } %><% } else { %><p>Registro de pagamento anterior. Entre em contato por e-mail se necessário.</p><% } %>
         <section class="checkout-reembolso">
           <h2>Reembolso</h2>
           <% if (reembolsoMensagem) { %><p role="status">Solicitação enviada para análise.</p><% } %>
@@ -72,67 +80,25 @@
             <p>
               <strong>Motivo:</strong> <%= solicitacao.motivo %></p>
             <% if (solicitacao.detalhes) { %><p><%= solicitacao.detalhes %></p><% } %>
-            <a class="checkout-botao" href="/pedidos/<%= encodeURIComponent(pedido.numero) %>/reembolso">Acompanhar atendimento</a>
-          <% } else if (chatReembolso) { %>
-            <a class="checkout-botao" href="/pedidos/<%= encodeURIComponent(pedido.numero) %>?abrir_atendimento=1&amp;atendimento_id=<%= chatReembolso.id %>">Acompanhar atendimento</a>
-          <% } else if (pedido.pagamento_ambiente === 'simulado' && ['pago','aprovado'].includes(pedido.pagamento_status) && pedido.producao_status !== 'cancelado') { %>
+            <p>O contato sobre a solicitação será realizado por e-mail.</p>
+          <% } else if ((pedido.pagamento_ambiente==='simulado'||(pedido.pagamento_ambiente==='teste'&&pedido.stripe_expira_em)) && ['pago','aprovado'].includes(pedido.pagamento_status) && pedido.producao_status !== 'cancelado' && !podeCancelar) { %>
             <button type="button" class="checkout-botao" id="abrirReembolso">Solicitar reembolso</button>
-          <% } else { %><p>Não há solicitação de reembolso disponível para este pedido.</p><% } %>
-          <% if (chatReembolso && (!solicitacao || solicitacao.status === 'pendente')) { %>
-            <button type="button" class="checkout-botao" id="cancelarReembolso" data-chat="<%= chatReembolso.id %>" data-csrf="<%= csrfToken %>">Cancelar reembolso</button>
-            <p id="erroCancelamento" role="alert" hidden></p>
+          <% } else if (!podeCancelar) { %><p>Não há solicitação de reembolso disponível para este pedido.</p><% } else { %><p>Para desistir da compra antes da emissão da nota fiscal, utilize Cancelar pedido.</p><% } %>
+          <% if (pedido.statusAtual!=='cancelado' && solicitacao?.status==='pendente') { %>
+            <form method="post" action="/pedidos/<%= encodeURIComponent(pedido.numero) %>/reembolso/cancelar" data-confirmacao="A solicitação será cancelada." data-confirmacao-titulo="Cancelar reembolso?" data-confirmacao-acao="Cancelar reembolso" data-confirmacao-perigo="true">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <button type="submit" class="checkout-botao">Cancelar reembolso</button>
+            </form>
           <% } %>
         </section>
       </section>
       <a class="checkout-botao" href="/?perfil=abrir">Voltar ao perfil</a>
     </main>
     <%- include('../../components/rodape') %>
-    <%- include('../../components/chatAtendimento') %>
     <%- include('../../components/modalConfirmacao', { tipo: 'reembolso', pedido }) %>
     <script>
-      const cancelar = document.getElementById('cancelarReembolso');
-      cancelar?.addEventListener('click', async () => {
-        if (!await window.confirmarAtendimento('Cancelar reembolso?', 'A solicitação será cancelada e o atendimento encerrado.', 'Cancelar reembolso')) return;
-        cancelar.disabled = true;
-        const erro = document.getElementById('erroCancelamento');
-        erro.hidden = true;
-        try {
-          const resposta = await fetch(`/api/atendimentos/${cancelar.dataset.chat}/cancelar`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'x-csrf-token': cancelar.dataset.csrf },
-            body: '{}'
-          });
-          const dados = await resposta.json().catch(() => ({}));
-          if (!resposta.ok) throw new Error(dados.erro || 'Não foi possível cancelar o reembolso.');
-          location.replace(location.pathname);
-        } catch (error) {
-          erro.textContent = error.message;
-          erro.hidden = false;
-          cancelar.disabled = false;
-        }
-      });
-      document.addEventListener('malbi:reembolsoCancelado', (event) => {
-        if (!cancelar || String(cancelar.dataset.chat) !== String(event.detail.id)) return;
-        const secao = cancelar.closest('.checkout-reembolso');
-        const titulo = document.createElement('h2');
-        titulo.textContent = 'Reembolso';
-        const mensagem = document.createElement('p');
-        mensagem.textContent = 'Solicitação cancelada.';
-        const novo = document.createElement('button');
-        novo.type = 'button';
-        novo.className = 'checkout-botao';
-        novo.textContent = 'Solicitar reembolso';
-        novo.addEventListener('click', () => {
-          document.getElementById('modalReembolso').hidden = false;
-        });
-        secao.replaceChildren(titulo, mensagem, novo);
-      });
-      document.getElementById('abrirReembolso')?.addEventListener('click', () => {
-        document.getElementById('modalReembolso').hidden = false;
-      });
-      document.getElementById('fecharReembolso').addEventListener('click', () => {
-        document.getElementById('modalReembolso').hidden = true;
-      });
+      document.getElementById('abrirReembolso')?.addEventListener('click',()=>{document.getElementById('modalReembolso').hidden=false;});
+      document.getElementById('fecharReembolso')?.addEventListener('click',()=>{document.getElementById('modalReembolso').hidden=true;});
     </script>
   </body>
 </html>

@@ -24,14 +24,14 @@
     finalizar(confirmado);
   }
 
-  // Pode ser utilizado também por ações assíncronas, como a exclusão de chats.
+
   window.confirmarAcao = ({
     titulo: novoTitulo = 'Confirmar ação?',
     mensagem = 'Deseja continuar?',
     acao = 'Confirmar',
     perigo = false
   } = {}) => {
-    // Impede que duas ações compartilhem o mesmo modal simultaneamente.
+
     if (resolver) return Promise.resolve(false);
 
     titulo.textContent = novoTitulo;
@@ -58,7 +58,7 @@
     if (evento.target === modal) fechar(false);
   });
 
-  // Formulários declarativos: preserva o botão original (name/value) ao reenviar.
+
   document.addEventListener('submit', async (evento) => {
     const formulario = evento.target;
     if (!(formulario instanceof HTMLFormElement)) return;
@@ -93,7 +93,7 @@
         formulario.requestSubmit();
       }
     } finally {
-      // Se a validação impedir o novo evento submit, não mantém liberação futura.
+
       formulariosLiberados.delete(formulario);
     }
   }, true);

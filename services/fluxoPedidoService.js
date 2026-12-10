@@ -1,4 +1,4 @@
-// As peças da personalização pertencem a uma boneca, não são bonecas independentes.
+
 export const fluxos = Object.freeze({
   np: ['aguardando','em_separacao','nota_fiscal_emitida','enviado','entregue'],
   personalizada: ['aguardando','em_analise','em_producao','nota_fiscal_emitida','enviado','entregue'],
@@ -27,7 +27,7 @@ export function gruposPedido(p) {
   }
   return grupos.map(g=>{
     const fluxo=fluxos[g.tipo];
-    // Pedidos anteriores à migração conservam o progresso conhecido; não inferimos emissão fiscal.
+
     const legado = g.tipo==='np' ? ['separado','conferido','embalado','pronto','em_separacao'].includes(p.producao_status)?1: p.producao_status==='nota_fiscal_emitida'?2:0
       : ['em_producao','producao_finalizada','conferido','embalado','pronto'].includes(p.producao_status)?2:p.producao_status==='em_analise'?1:p.producao_status==='nota_fiscal_emitida'?3:0;
     const etapa = p.producao_status==='entregue'?fluxo.length-1:p.producao_status==='enviado'?fluxo.length-2:Number(p.etapas_itens?.[g.chave] ?? legado);
@@ -48,4 +48,24 @@ export function podeEnviar(p, agora=new Date()) {
 export function apresentarPedido(p) {
   const grupos=gruposPedido(p), status=statusConjunto(p,grupos);
   return {...p,grupos,statusAtual:status,rotuloStatus:rotulos[status],fluxo:fluxos[p.tipo],dataMinimaEnvio:dataMinimaEnvio(p),podeEnviar:podeEnviar(p)};
+}
+
+export function rotuloAcompanhamento(pedido) {
+  return pedido.statusAtual !== 'cancelado' && pedido.pagamento_ambiente === 'teste' && pedido.stripe_expira_em && ['aguardando', 'pendente'].includes(pedido.pagamento_status)
+    ? 'Aguardando pagamento' : pedido.rotuloStatus;
+}
+
+export function resumirPedido(p) {
+  const pedido = apresentarPedido(p);
+  const itens = pedido.itens || [];
+  const ordenados = [...itens.filter(item => item.imagem), ...itens.filter(item => !item.imagem)];
+  return {
+    numero: pedido.numero,
+    criado_em: pedido.criado_em,
+    total: pedido.total,
+    status: rotuloAcompanhamento(pedido),
+    quantidade: itens.reduce((total, item) => total + Number(item.quantidade || 1), 0),
+    miniaturas: ordenados.slice(0, 5).map(({ nome, imagem, quantidade }) => ({ nome, imagem, quantidade: quantidade || 1 })),
+    itensRestantes: Math.max(0, itens.length - 5)
+  };
 }

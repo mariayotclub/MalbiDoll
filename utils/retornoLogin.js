@@ -1,4 +1,4 @@
-// Destinos de navegação são páginas GET, nunca ações de preparação do checkout.
+
 export function seguroRetorno(valor, fallback = '/perfil') {
     if (typeof valor !== 'string' || !valor.startsWith('/') ||
         valor.startsWith('//') || /[\\\u0000-\u0020\u007f]/.test(valor)) return fallback;
@@ -22,15 +22,15 @@ export function destinoLogin(req, fallback = '/perfil') {
 export function dadosCheckout(sessao) {
     if (Array.isArray(sessao.checkoutSelecao) && sessao.checkoutSelecao.length) return {checkoutSelecao:sessao.checkoutSelecao,checkoutUsuario:sessao.checkoutUsuario};
     if (Array.isArray(sessao.checkoutCarrinho) && sessao.checkoutCarrinho.length) {
-        return { checkoutCarrinho: sessao.checkoutCarrinho, checkoutUsuario: sessao.checkoutUsuario, ...(sessao.checkoutItens?.length ? {checkoutItens:sessao.checkoutItens, checkoutCores:sessao.checkoutCores||{}} : {}) };
+        return { checkoutCarrinho: sessao.checkoutCarrinho, checkoutUsuario: sessao.checkoutUsuario, ...(sessao.checkoutItens?.length ? {checkoutItens:sessao.checkoutItens, checkoutCores:sessao.checkoutCores||{},...(sessao.checkoutCilios ? {checkoutCilios:sessao.checkoutCilios} : {})} : {}) };
     }
     if (Array.isArray(sessao.checkoutItens) && sessao.checkoutItens.length) {
-        return { checkoutItens: sessao.checkoutItens, checkoutCores: sessao.checkoutCores || {} };
+        return { checkoutItens: sessao.checkoutItens, checkoutCores: sessao.checkoutCores || {}, ...(sessao.checkoutCilios ? {checkoutCilios:sessao.checkoutCilios} : {}) };
     }
     return {};
 }
 
-// Preserva somente a seleção validada de checkout, não o ID antigo, CSRF ou outros dados.
+
 export function iniciarSessaoAutenticada(req, res, next, usuario, destino) {
     const anterior = req.session.checkoutUsuario ?? req.session.usuarioId;
     const mesmaConta = anterior != null && String(anterior) === String(usuario.id);
@@ -38,6 +38,7 @@ export function iniciarSessaoAutenticada(req, res, next, usuario, destino) {
     req.session.regenerate(erro => {
         if (erro) return next(erro);
         req.session.usuarioId = usuario.id;
+        req.session.versaoSessao = usuario.versao_sessao ?? 0;
         Object.assign(req.session, checkout);
         if (checkout.checkoutItens || checkout.checkoutCarrinho || checkout.checkoutSelecao) req.session.checkoutUsuario = usuario.id;
         req.session.save(erro => {

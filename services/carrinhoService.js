@@ -7,8 +7,8 @@ export async function listarCarrinho(usuario, c=pool) {
   const salvas=await Promise.all(personal.map(async r=>{
     const cfg=r.configuracao;
     let pecas=[], ativo=true;
-    try {pecas=await buscarItens(cfg.itens,cfg.cores,c); ativo=pecas.length===cfg.itens.length;}
-    catch(e){if(!/cores selecionadas|Paleta|categoria/.test(e.message))throw e;ativo=false;}
+    try {pecas=await buscarItens(cfg.itens,cfg.cores,c,cfg.cilios||{}); ativo=pecas.length===cfg.itens.length;}
+    catch(e){if(!/cores selecionadas|Paleta|categoria|cílios/.test(e.message))throw e;ativo=false;}
     const nome=r.modo==='boneca'?'Boneca personalizada':pecas[0]?.nome||cfg.nome||'Item de personalização';
     return {id:r.id,chave:`personal_${r.id}`,tipo:r.modo,nome,qtd:r.quantidade,estoque:99,ativo,pecas,preco:Math.round(pecas.reduce((a,p)=>a+p.preco,0)*100)/100,imagem:(pecas.find(p=>p.categoria==='Corpo')||pecas[0])?.imagem||null};
   }));

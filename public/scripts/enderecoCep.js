@@ -31,7 +31,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
                 aviso.textContent = 'Endereço localizado. Confira o número e os demais campos.';
             } catch (erro) {
-                aviso.textContent = 'Não foi possível consultar o CEP. Preencha manualmente.';
+                aviso.textContent = 'Preencha o endereço manualmente.';
             }
         });
         form.addEventListener('submit', evento => {

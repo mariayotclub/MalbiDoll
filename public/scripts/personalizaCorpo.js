@@ -1,27 +1,30 @@
-import { normalizarPaletas, coresIniciais, coresParaPedido, aplicarCores } from './paletasItem.js';
+import { normalizarPaletas, coresIniciais, coresParaPedido, aplicarCores, pathsColoriveis, marcarContornos } from './paletasItem.js';
 import { associarPontos, buscarPontos, categoriaDeformavel, deformarRoupa } from './deformacaoSVG.js';
 
-// O corpo só entra no pedido depois que seu SVG for carregado com sucesso.
+
+import { elementosCilios, aplicarVisibilidadeCilios } from './ciliosSVG.js';
+
 const boneca = {};
+const ciliosPorItem = new Map();
 const corpoPadrao = window.corpoPadrao;
 let requisicaoCorpo = 0;
 let corpoAtual = null;
 const requisicoesItens = new Map();
 const roupasSelecionadas = new Map();
-// Memória por item, inclusive após removê-lo. Um reload recria este Map.
+
 const coresPorItem = new Map();
 let pecaAtiva = null;
 let grupoAtivo = null;
 let ultimaSelecao = 0;
 const painelCores = document.getElementById('coresArmario');
-const seletorPeca = document.getElementById('pecaCores');
+const pecasEquipadas = document.getElementById('pecasEquipadas');
 const gruposCores = document.getElementById('gruposCores');
 const opcoesCores = document.getElementById('opcoesCores');
 
 function lerPaletas(card, svg) {
   try {
     const paletas = normalizarPaletas(JSON.parse(card?.dataset.cores || '[]'));
-    return paletas.slice(0, svg.querySelectorAll('path').length);
+    return paletas.slice(0, pathsColoriveis(svg).length);
   } catch { return []; }
 }
 
@@ -36,36 +39,84 @@ function atualizarCardsSelecionados() {
     card.classList.toggle('item-selecionado', selecionado);
     const botao = card.querySelector('.btn-remover-armario');
     if (botao) botao.hidden = !selecionado || card.dataset.categoria === 'Corpo';
+    const botaoCilios = card.querySelector('.btn-cilios-armario');
+    if (botaoCilios) {
+      const registro = roupasSelecionadas.get(chaveItem(card.dataset.categoria, card.dataset.subcategoria));
+      const ocultos = ciliosPorItem.get(Number(card.dataset.id)) === true;
+      botaoCilios.hidden = !selecionado || !registro?.temCilios;
+      botaoCilios.textContent = ocultos ? 'Mostrar cílios' : 'Ocultar cílios';
+      botaoCilios.setAttribute('aria-label', botaoCilios.textContent);
+      botaoCilios.setAttribute('aria-pressed', String(ocultos));
+    }
   });
 }
 
-function registrosColoriveis() {
-  return registrosSelecionados().filter(registro => registro.paletas.length);
+function atualizarPecasEquipadas(registros) {
+  if (!pecasEquipadas) return;
+  const foco = document.activeElement;
+  const idFoco = foco?.closest('.peca-equipada')?.dataset.id;
+  const scroll = pecasEquipadas.scrollTop;
+  pecasEquipadas.replaceChildren();
+
+  for (const registro of registros) {
+    const { item } = registro;
+    const nome = item.nome || `Item ${item.id}`;
+    const miniatura = document.createElement('div');
+    miniatura.className = 'peca-equipada';
+    miniatura.dataset.id = String(item.id);
+
+    const selecionar = document.createElement('button');
+    selecionar.type = 'button';
+    selecionar.className = 'peca-equipada-selecionar';
+    selecionar.title = nome;
+    selecionar.setAttribute('aria-label', `Selecionar ${nome}`);
+    selecionar.setAttribute('aria-pressed', String(registro === pecaAtiva));
+    const imagem = document.createElement('img');
+    imagem.src = item.card?.querySelector('.svg-wrapper img')?.getAttribute('src') || `/api/itens/${item.id}/svg`;
+    imagem.alt = '';
+    selecionar.append(imagem);
+    selecionar.addEventListener('click', () => {
+      ++ultimaSelecao;
+      atualizarPainelCores(registro);
+    });
+    miniatura.append(selecionar);
+
+    if (item.categoria !== 'Corpo') {
+      const remover = document.createElement('button');
+      remover.type = 'button';
+      remover.className = 'peca-equipada-remover';
+      remover.title = `Remover ${nome}`;
+      remover.setAttribute('aria-label', remover.title);
+      remover.textContent = '×';
+      remover.addEventListener('click', () => {
+        removerItem(item.categoria, item.subcategoria, item.id);
+        if (pecaAtiva) pecasEquipadas.querySelector(`[data-id="${pecaAtiva.item.id}"] .peca-equipada-selecionar`)?.focus();
+      });
+      miniatura.append(remover);
+    }
+    pecasEquipadas.append(miniatura);
+  }
+  pecasEquipadas.scrollTop = scroll;
+  if (idFoco) {
+    pecasEquipadas.querySelector(`[data-id="${idFoco}"] .peca-equipada-selecionar`)?.focus({ preventScroll: true });
+  }
 }
 
 function atualizarPainelCores(preferido = pecaAtiva) {
-  const registros = registrosColoriveis();
+  const registros = registrosSelecionados();
   if (!painelCores) return;
 
   const anterior = pecaAtiva;
   pecaAtiva = registros.includes(preferido) ? preferido : null;
   if (anterior !== pecaAtiva) grupoAtivo = null;
 
-  painelCores.hidden = !pecaAtiva;
-  seletorPeca.replaceChildren();
+  painelCores.hidden = registros.length === 0;
+  atualizarPecasEquipadas(registros);
   gruposCores.replaceChildren();
+  gruposCores.hidden = !pecaAtiva?.paletas.length;
   opcoesCores.replaceChildren();
   opcoesCores.hidden = true;
   if (!pecaAtiva) return;
-
-  for (const registro of registros) {
-    const opcao = document.createElement('option');
-    opcao.value = String(registro.item.id);
-    opcao.textContent = registro.item.nome || `Item ${registro.item.id}`;
-    opcao.selected = registro === pecaAtiva;
-    seletorPeca.append(opcao);
-  }
-  seletorPeca.hidden = registros.length < 2;
 
   const registro = pecaAtiva;
   registro.paletas.forEach((paleta, i) => {
@@ -109,10 +160,6 @@ function atualizarPainelCores(preferido = pecaAtiva) {
   });
 }
 
-seletorPeca?.addEventListener('change', () => {
-  atualizarPainelCores(registrosColoriveis().find(r => String(r.item.id) === seletorPeca.value));
-});
-
 function chaveCores(item) {
   return item.categoria === 'Corpo' || item.card?.dataset.categoria === 'Corpo'
     ? 'corpo:compartilhado'
@@ -136,17 +183,20 @@ async function carregarPontosSeguro(id) {
   try {
     return await buscarPontos(id);
   } catch (erro) {
-    console.warn('Não foi possível carregar as âncoras do item:', id, erro);
+    console.warn(erro);
     return {};
   }
 }
 
-// Cada ajuste parte do SVG original, nunca de uma deformação anterior.
+
 function atualizarRoupa(registro) {
   const { elemento, item } = registro;
   const svg = criarSvg(item.imagem);
   configurarSvg(svg);
   aplicarCores(svg, registro.selecao);
+  registro.temCilios = item.subcategoria === 'Olhos' && elementosCilios(svg).length > 0;
+  if (registro.temCilios) aplicarVisibilidadeCilios(svg, ciliosPorItem.get(item.id) === true);
+  else ciliosPorItem.delete(item.id);
   elemento.replaceChildren(svg);
   delete elemento.dataset.deformacao;
   if (!corpoAtual || !categoriaDeformavel(item.categoria)) return;
@@ -160,7 +210,7 @@ function atualizarRoupa(registro) {
     elemento.dataset.deformacao = 'tps';
   } catch (erro) {
     elemento.dataset.deformacao = 'incompativel';
-    console.warn('Roupa exibida sem deformação:', item.id, erro.message);
+    console.warn(erro.message);
   }
 }
 
@@ -202,8 +252,7 @@ function criarSvg(conteudo) {
     throw new Error("O conteúdo não é um SVG.");
   }
 
-  const primeiroPath = svg.querySelector("path");
-  if (primeiroPath) primeiroPath.classList.add("line");
+  marcarContornos(svg);
 
   return document.importNode(svg, true);
 }
@@ -233,12 +282,12 @@ function trocarCorpo(item, ativarPainel = true) {
 
   atualizarCardsSelecionados();
   atualizarPainelCores(ativarPainel ? corpoAtual : pecaAtiva);
-  console.log("Boneca atual:", boneca);
+
 }
 
 async function carregarCorpoPadrao() {
   if (!corpoPadrao || !Number.isInteger(Number(corpoPadrao.id))) {
-    console.warn("Nenhum corpo padrão definido no banco de dados.");
+
     return;
   }
 
@@ -248,14 +297,14 @@ async function carregarCorpoPadrao() {
       fetch(`/api/itens/${corpoPadrao.id}/svg`),
       carregarPontosSeguro(corpoPadrao.id)
     ]);
-    if (!resposta.ok) throw new Error("Não foi possível carregar o corpo padrão.");
+    if (!resposta.ok) throw new Error("Erro interno.");
     const imagem = await resposta.text();
-    // Não substitui um corpo escolhido durante o carregamento.
+
     if (versao !== requisicaoCorpo) return;
     const card = document.querySelector(`.item-card[data-id="${Number(corpoPadrao.id)}"]`);
     trocarCorpo({ id: Number(corpoPadrao.id), nome: card?.dataset.nome, card, categoria: "Corpo", subcategoria: corpoPadrao.subcategoria, imagem, pontos }, ultimaSelecao === 0);
   } catch (erro) {
-    console.error("Erro ao carregar corpo padrão:", erro);
+    console.error(erro);
   }
 }
 
@@ -309,7 +358,6 @@ function selecionarItem(item, ativarPainel = true) {
   boneca[categoria][subcategoria] = id;
   atualizarCardsSelecionados();
 
-  console.log("Boneca atual:", boneca);
 }
 
 function removerItem(categoria, subcategoria, id) {
@@ -317,8 +365,8 @@ function removerItem(categoria, subcategoria, id) {
   const chave = chaveItem(categoria, subcategoria);
   const registro = roupasSelecionadas.get(chave);
   if (!registro || registro.item.id !== id) return;
+  requisicoesItens.set(chave, (requisicoesItens.get(chave) || 0) + 1);
   roupasSelecionadas.delete(chave);
-  atualizarPainelCores();
   const item = [...camadaItens.children].find(
     elemento =>
       elemento.dataset.categoria === categoria &&
@@ -338,35 +386,49 @@ function removerItem(categoria, subcategoria, id) {
   }
 
   atualizarCardsSelecionados();
-  console.log("Boneca atual:", boneca);
+  atualizarPainelCores(registro === pecaAtiva ? null : pecaAtiva);
+
 }
 
+const cardsVinculados = new WeakSet();
+function vincularCardsArmario() {
 document.querySelectorAll(".item-card").forEach(card => {
+  if(cardsVinculados.has(card))return;
+  cardsVinculados.add(card);
   const id = Number(card.dataset.id);
   const categoria = card.dataset.categoria;
   const subcategoria = card.dataset.subcategoria;
   const chave = chaveItem(categoria, subcategoria);
   const botaoRemover = card.querySelector('.btn-remover-armario');
   const botaoCarrinho = card.querySelector('.btn-carrinho-armario');
+  const botaoCilios = card.querySelector('.btn-cilios-armario');
+
+  botaoCilios?.addEventListener('click', evento => {
+    evento.stopPropagation();
+    const registro = roupasSelecionadas.get(chave);
+    if (registro?.item.id !== id || !registro.temCilios) return;
+    ciliosPorItem.set(id, ciliosPorItem.get(id) !== true);
+    atualizarRoupa(registro);
+    atualizarCardsSelecionados();
+  });
 
   botaoCarrinho?.addEventListener('click', async evento => {
     evento.stopPropagation();
-    if (botaoCarrinho.disabled || !window.malbiAdicionarPersonalizacao) return;
+    if (botaoCarrinho.disabled) return;
 
-    // Comprar uma peça não altera o corpo, as roupas nem o painel de cores.
-    const equipado = registrosSelecionados().find(r => r.item.id === id);
-    const anteriores = equipado?.selecao ?? coresPorItem.get(chaveCores({ id, categoria }));
-    const cores = {};
-    if (anteriores) {
-      // Completa as categorias não alteradas com o cinza padrão e revalida a paleta.
-      const paletas = normalizarPaletas(JSON.parse(card.dataset.cores || '[]'));
-      const selecao = paletas.map((paleta, i) => paleta.includes(anteriores[i]) ? anteriores[i] : null);
-      cores[id] = coresParaPedido(selecao);
-    }
-    // Sem histórico de cores, o servidor aplica os padrões cadastrados.
     botaoCarrinho.disabled = true;
     try {
-      await window.malbiAdicionarPersonalizacao({ modo: 'item', itens: [id], cores });
+
+      const equipado = registrosSelecionados().find(r => r.item.id === id);
+      const anteriores = equipado?.selecao ?? coresPorItem.get(chaveCores({ id, categoria }));
+      const cores = {};
+      if (anteriores) {
+        const paletas = normalizarPaletas(JSON.parse(card.dataset.cores || '[]'));
+        cores[id] = coresParaPedido(paletas.map((paleta, i) => paleta.includes(anteriores[i]) ? anteriores[i] : null));
+      }
+      await enviarAoCarrinho({ modo: 'item', itens: [id], cores, ...dadosCilios([id]) });
+    } catch (erro) {
+      informarCarrinho(erro.message);
     } finally {
       botaoCarrinho.disabled = false;
     }
@@ -386,11 +448,11 @@ document.querySelectorAll(".item-card").forEach(card => {
 
   card.addEventListener("click", async evento => {
     if (evento.target.closest(
-      ".btn-deletar-item, .btn-editar-item, .btn-remover-armario, .btn-carrinho-armario"
+      ".btn-deletar-item, .btn-editar-item, .btn-remover-armario, .btn-carrinho-armario, .btn-cilios-armario"
     )) {
       return;
     }
-    // A última escolha controla o painel, independentemente da ordem das respostas.
+
     const selecaoPainel = ++ultimaSelecao;
     const versao = categoria === 'Corpo'
       ? ++requisicaoCorpo
@@ -411,7 +473,7 @@ document.querySelectorAll(".item-card").forEach(card => {
       ]);
 
       if (!resposta.ok) {
-        throw new Error("Não foi possível carregar o SVG.");
+        throw new Error("Erro interno.");
       }
       const imagem = await resposta.text();
       if (categoria === "Corpo" ? versao !== requisicaoCorpo : requisicoesItens.get(chave) !== versao) return;
@@ -427,12 +489,13 @@ document.querySelectorAll(".item-card").forEach(card => {
         z_index: Number(card.dataset.zindex)
       }, selecaoPainel === ultimaSelecao);
     } catch (erro) {
-      console.error("Erro ao selecionar item:", erro);
+      console.error(erro);
     }
   });
 });
+}
+vincularCardsArmario();
 
-// Resumo do rodapé: soma os preços dos itens efetivamente selecionados.
 const valorTotalRodape = document.getElementById("valorTotal");
 const finalizarPersonalizacao = document.getElementById("finalizarPersonalizacao");
 const precosItens = new Map(
@@ -454,17 +517,44 @@ function atualizarTotalArmario() {
   }
 }
 
-// Mantém o preço sincronizado também com o corpo padrão carregado assincronamente.
+
 const observadorTotal = new MutationObserver(atualizarTotalArmario);
 observadorTotal.observe(container, { childList: true, subtree: true });
 
-// A boneca completa mantém a configuração de todos os itens equipados.
+
+function informarCarrinho(mensagem) {
+  const status = document.getElementById('statusCarrinhoArmario');
+  if (status) { status.textContent = mensagem; status.hidden = !mensagem; }
+}
+async function enviarAoCarrinho(dados) {
+  informarCarrinho('');
+  if (typeof window.malbiAdicionarPersonalizacao !== 'function') {
+    throw new Error('Erro interno.');
+  }
+  const resultado = await window.malbiAdicionarPersonalizacao(dados);
+  if (resultado === false) informarCarrinho('Erro interno.');
+  return resultado;
+}
+const dadosCilios = ids => {
+  const cilios = Object.fromEntries(ids.filter(id => ciliosPorItem.get(id) === true).map(id => [id, true]));
+  return Object.keys(cilios).length ? { cilios } : {};
+};
 const dadosCarrinho = registros => ({
-  itens:[...new Set(registros.map(r=>Number(r.item.id)))],
-  cores:Object.fromEntries(registros.map(r=>[r.item.id,coresParaPedido(r.selecao)]))
+  ...dadosCilios(registros.map(r => r.item.id)),
+  itens: [...new Set(registros.map(r => Number(r.item.id)))],
+  cores: Object.fromEntries(registros.map(r => {
+    const paletas = normalizarPaletas(JSON.parse(r.item.card?.dataset.cores || '[]'));
+    return [r.item.id, coresParaPedido(paletas.map((paleta, i) => paleta.includes(r.selecao[i]) ? r.selecao[i] : null))];
+  }))
 });
-document.getElementById('adicionarBonecaCarrinho')?.addEventListener('click',()=>{
-  window.malbiAdicionarPersonalizacao?.({modo:'boneca',...dadosCarrinho(registrosSelecionados())});
+const botaoBonecaCarrinho = document.getElementById('adicionarBonecaCarrinho');
+botaoBonecaCarrinho?.addEventListener('click', async () => {
+  if (botaoBonecaCarrinho.disabled) return;
+  if (!corpoAtual) { informarCarrinho('Selecione um corpo e aguarde seu carregamento antes de adicionar a boneca.'); return; }
+  botaoBonecaCarrinho.disabled = true;
+  try { await enviarAoCarrinho({ modo: 'boneca', ...dadosCarrinho(registrosSelecionados()) }); }
+  catch (erro) { informarCarrinho(erro.message); }
+  finally { botaoBonecaCarrinho.disabled = false; }
 });
 
 if (finalizarPersonalizacao) {
@@ -489,6 +579,7 @@ if (finalizarPersonalizacao) {
         },
         body: JSON.stringify({
           itens,
+          ...dadosCilios(itens),
           cores: Object.fromEntries(registrosSelecionados().map(r => [r.item.id, coresParaPedido(r.selecao)]))
         })
       });
@@ -505,13 +596,13 @@ if (finalizarPersonalizacao) {
           throw new Error("Sua sessão expirou. Atualize a página e tente novamente.");
         }
 
-        throw new Error("O servidor não retornou uma resposta válida para o checkout. Verifique as rotas e tente novamente.");
+        throw new Error("Erro interno.");
       }
 
       const resultado = await resposta.json();
 
       if (!resposta.ok) {
-        throw new Error(resultado.erro || "Erro ao preparar compra.");
+        throw new Error(resultado.erro || "Erro interno.");
       }
       window.location.href = resultado.destino;
     } catch (erro) {
@@ -522,3 +613,32 @@ if (finalizarPersonalizacao) {
 }
 
 atualizarTotalArmario();
+
+window.malbiAtualizarCardsArmario = async (id) => {
+  vincularCardsArmario();
+  precosItens.clear();
+  document.querySelectorAll('.item-card').forEach(card=>precosItens.set(card.dataset.id,Number(card.dataset.preco)||0));
+  for(const registro of registrosSelecionados()) {
+    if(String(registro.item.id)!==String(id))continue;
+    const card=[...document.querySelectorAll('.item-card')].find(c=>c.dataset.id===String(id));
+    if(!card) {
+      if (registro.item.categoria === 'Corpo') {
+        ++requisicaoCorpo;
+        corpoAtual.svg.remove();
+        corpoAtual = null;
+        delete boneca.Corpo;
+        atualizarPainelCores(null);
+        document.querySelector('.item-card[data-categoria="Corpo"]')?.click();
+      } else {
+        removerItem(registro.item.categoria, registro.item.subcategoria, registro.item.id);
+      }
+      continue;
+    }
+    if(registro.item.categoria!=='Corpo'&&(registro.item.categoria!==card.dataset.categoria||registro.item.subcategoria!==card.dataset.subcategoria)) removerItem(registro.item.categoria,registro.item.subcategoria,registro.item.id);
+    const resposta=await fetch(`/api/itens/${id}/svg`,{cache:'no-store'});
+    if(!resposta.ok)continue;
+    const pontos=await carregarPontosSeguro(Number(id));
+    selecionarItem({id:Number(id),card,nome:card.dataset.nome,categoria:card.dataset.categoria,subcategoria:card.dataset.subcategoria,imagem:await resposta.text(),pontos,z_index:Number(card.dataset.zindex)},registro===pecaAtiva);
+  }
+  atualizarCardsSelecionados();atualizarTotalArmario();
+};

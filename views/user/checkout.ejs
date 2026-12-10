@@ -7,9 +7,9 @@
   </head>
   <body>
     <%- include('../../components/cabecalho') %>
-    <main class="checkout-main">
+    <main class="checkout-main checkout-finalizacao">
       <h1>Finalizar compra</h1>
-      <p>Confira seus produtos e escolha como deseja receber seu pedido.</p>
+      <p>Confira seus dados e os detalhes da compra.</p>
       <% if (erroCheckout) { %>
         <p role="alert" class="checkout-erro"><%= erroCheckout %></p>
       <% } %>
@@ -22,27 +22,20 @@
         <div class="checkout-grid">
           <div class="checkout-coluna">
             <section class="checkout-card">
-              <h2>Itens do pedido</h2><a href="/carrinho">Alterar seleção no carrinho</a>
-              <% let grupoAnterior=null; itens.forEach(item => { %>
-                <% if(item.grupo_personalizacao && grupoAnterior!==item.grupo_personalizacao) { %><h3><%= item.modo_personalizacao==='boneca'?'Boneca personalizada':'Peça avulsa' %> · <%= item.quantidade %> un.</h3><% } grupoAnterior=item.grupo_personalizacao; %>
-                <div class="checkout-linha">
-                  <span><%= item.nome %> · <%= item.quantidade || 1 %> un.
-                    <% if (Array.isArray(item.cores) && item.cores.length) { %>
-                      <small class="cores-pedido"><%= item.cores.map((cor, i) => `Cor ${i + 1}: ${cor ?? "original"}`).join(' · ') %></small>
-                    <% } %>
-                  </span>
-                  <strong><%= moeda(item.preco) %></strong>
-                </div>
-              <% }) %>
-            </section>
-            <section class="checkout-card">
-              <h2>Dados do destinatário</h2>
-              <div class="checkout-duas">
-                <label>Nome *<input form="formComprar" name="nome" autocomplete="given-name" maxlength="80" required>
-                </label>
-                <label>Sobrenome *<input form="formComprar" name="sobrenome" autocomplete="family-name" maxlength="80" required>
-                </label>
+              <h2>Dados pessoais</h2>
+              <label>Nome completo *<input form="formComprar" name="nome_completo" autocomplete="name" value="<%= usuario.nome_completo || '' %>" readonly></label>
+              <% if (!usuario.nome_completo) { %>
+                <p class="checkout-nota">Complete seu nome em Meus dados antes de comprar.</p>
+                <button type="button" class="checkout-botao" data-abrir-modal-perfil="nomeCompleto">Cadastrar nome completo</button>
+              <% } %>
+              <div class="checkout-duas checkout-identificacao">
+              <div>
+              <label>CPF do comprador responsável *<input form="formComprar" name="cpf" inputmode="numeric" maxlength="14" autocomplete="off" placeholder="000.000.000-00" required></label>
+              <p class="checkout-nota">O CPF é validado nesta etapa e não é armazenado. Ele não comprova idade ou titularidade do cartão.</p>
               </div>
+              <label>Confirme a senha da sua conta *<input form="formComprar" type="password" name="senha_compra" autocomplete="current-password" maxlength="128" required></label>
+              </div>
+              <label class="checkout-opcao checkout-responsavel"><input form="formComprar" type="checkbox" name="responsavel" value="sim" required><span>Declaro ter 18 anos ou mais e autorização para utilizar o cartão informado.</span></label>
             </section>
             <section class="checkout-card">
               <h2>Endereço de entrega</h2>
@@ -107,28 +100,46 @@
               </details>
             </section>
             <section class="checkout-card">
+              <h2>Frete</h2>
+              <p id="checkoutFreteMensagem" class="checkout-nota" role="status">Selecione um endereço para consultar o frete.</p>
+              <div id="checkoutFreteOpcoes"></div>
+              <button id="checkoutRecalcularFrete" type="button" class="checkout-link">Consultar frete</button>
+              <p class="checkout-nota">O prazo de transporte começa após o envio.</p>
+            </section>
+            <section class="checkout-card">
               <h2>Forma de pagamento</h2>
               <% if (tipo==='personalizada' || tipo==='misto') { %>
                 <p class="pedido-aviso-prazo"><strong>Prazo mínimo para envio: 7 dias corridos após a confirmação do pagamento.</strong> Todos os itens serão enviados juntos, após a preparação. O prazo de transporte é adicional.</p>
               <% } %>
-              <p class="checkout-nota">Pagamento simulado: nenhum valor será cobrado. Não informe dados bancários reais.</p>
-              <label class="checkout-opcao"><input form="formComprar" type="radio" name="pagamento_metodo" value="pix" required> Pix</label>
-              <label class="checkout-opcao"><input form="formComprar" type="radio" name="pagamento_metodo" value="cartao" required> Cartão</label>
-              <label class="checkout-opcao"><input form="formComprar" type="radio" name="pagamento_metodo" value="boleto" required> Boleto</label>
-            </section>
-            <section class="checkout-card">
-              <h2>Frete</h2>
-              <label class="checkout-opcao">
-              <input form="formComprar" type="radio" name="frete" value="economico" data-frete="<%= fretes.economico %>" required> Econômico — <%= moeda(fretes.economico) %></label>
-              <label class="checkout-opcao">
-              <input form="formComprar" type="radio" name="frete" value="expresso" data-frete="<%= fretes.expresso %>"> Expresso — <%= moeda(fretes.expresso) %></label>
-              <p class="checkout-nota">Valores ilustrativos. Nenhum envio será contratado.</p>
+              <p class="checkout-meio-pagamento"><i data-lucide="credit-card" aria-hidden="true"></i><span><strong>Cartão de crédito ou débito</strong><small>Aceitamos exclusivamente essas formas de pagamento. Você será direcionado à Stripe para pagar.</small></span></p>
             </section>
           </div>
           <aside class="checkout-card checkout-resumo">
-            <h2>Resumo do pedido</h2>
+            <div class="checkout-resumo-cabecalho">
+              <h2>Resumo do pedido</h2>
+              <a href="/carrinho" class="checkout-link">Alterar seleção</a>
+            </div>
+            <div class="checkout-itens">
+              <% let grupoAnterior = null; itens.forEach(item => { %>
+                <% if (item.grupo_personalizacao && grupoAnterior !== item.grupo_personalizacao) { %>
+                  <h3 class="checkout-grupo"><%= item.modo_personalizacao === 'boneca' ? 'Boneca personalizada' : 'Peça avulsa' %> · <%= item.quantidade || 1 %> un.</h3>
+                <% } grupoAnterior = item.grupo_personalizacao; %>
+                <div class="checkout-item">
+                  <% if (item.imagem) { %><img src="<%= item.imagem %>" alt="" loading="lazy"><% } %>
+                  <span class="checkout-item-info">
+                    <strong><%= item.nome %></strong>
+                    <small>Quantidade: <%= item.quantidade || 1 %></small>
+                    <% if (item.cilios_ocultos) { %><small>Sem cílios</small><% } %>
+                    <% if (Array.isArray(item.cores) && item.cores.length) { %>
+                      <small class="cores-pedido"><%= item.cores.map((cor, i) => `Cor ${i + 1}: ${cor ?? "original"}`).join(' · ') %></small>
+                    <% } %>
+                  </span>
+                  <strong class="checkout-preco"><%= moeda(item.preco) %></strong>
+                </div>
+              <% }) %>
+            </div>
             <div class="checkout-linha">
-              <span>Itens</span>
+              <span>Produtos</span>
               <strong><%= moeda(itens.reduce((total, item) => total + item.preco, 0)) %></strong>
             </div>
             <div class="checkout-linha">
@@ -137,20 +148,19 @@
             </div>
             <div class="checkout-linha checkout-total">
               <span>Total</span>
-              <strong id="checkoutValorTotal"><%= moeda(itens.reduce((total, item) => total + item.preco, 0)) %></strong>
+              <strong id="checkoutValorTotal" aria-live="polite"><%= moeda(itens.reduce((total, item) => total + item.preco, 0)) %></strong>
             </div>
-            <form data-subtotal="<%= itens.reduce((t,i)=>t+i.preco,0) %>" id="formComprar" action="/checkout/comprar" method="post">
+            <form data-subtotal="<%= itens.reduce((t,i)=>t+i.preco,0) %>" data-nome-completo="<%= usuario.nome_completo ? 'sim' : 'nao' %>" id="formComprar" action="/checkout/comprar" method="post">
               <input type="hidden" name="_csrf" value="<%= csrfToken %>">
               <input type="hidden" name="checkout_chave" value="<%= checkoutChave %>">
-              <button type="submit" class="checkout-botao" <%= enderecos.length ? "" : "disabled" %>>Finalizar compra</button>
+              <button type="submit" class="checkout-botao" disabled>Prosseguir para pagamento</button>
             </form>
-            <p class="checkout-nota">A aprovação será simulada ao finalizar a compra.</p>
+            <p class="checkout-nota">O pagamento será confirmado pela Stripe.</p>
           </aside>
         </div>
         <script src="/scripts/checkoutPagamento.js" defer></script>
       <% } %>
     </main>
     <%- include('../../components/rodape') %>
-    <%- include('../../components/chatAtendimento') %>
   </body>
 </html>

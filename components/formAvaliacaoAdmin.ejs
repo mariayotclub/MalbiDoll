@@ -1,6 +1,6 @@
 <div class="aval-produto aval-produto-modal">
-          <img src="/bonecas/<%= a.boneca_id %>/imagem" alt="">
-          <a href="/bonecas/<%= a.boneca_id %>#avaliacoes"><%= a.produto %></a>
+          <% if(a.boneca_id) { %><img src="/bonecas/<%= a.boneca_id %>/imagem" alt="">
+          <a href="/bonecas/<%= a.boneca_id %>#avaliacoes"><%= a.produto %></a><% } else { %><strong><%= a.produto %></strong><% } %>
         </div>
         <div class="aval-estrelas"><%= '★'.repeat(a.estrelas) %><%= '☆'.repeat(5-a.estrelas) %></div>
         <p class="aval-comentario"><%= a.comentario %></p><% if(a.tem_foto){ %><img class="aval-foto" src="/avaliacoes/<%= a.id %>/foto" alt="Foto enviada pelo cliente"><% } %><form class="confirmacao-form admin-form" method="post" action="/admin/avaliacoes/<%= a.id %>/responder">

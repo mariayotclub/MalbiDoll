@@ -1,13 +1,16 @@
 (() => {
   'use strict';
   const normalizar = valor => String(valor ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
-  // Filtros locais complementam os filtros do servidor, sem alterar suas consultas.
+
+  function inicializarFiltros() {
   for (const tabela of document.querySelectorAll('.dashboard-conteudo table:not([data-filtro-proprio])')) {
+    if (tabela.dataset.filtroInicializado) continue;
     const corpo = tabela.tBodies[0];
     if (!corpo || !tabela.tHead) continue;
+    tabela.dataset.filtroInicializado = "sim";
     const cabecalhos = [...tabela.tHead.rows[0].cells];
     const linhas = () => [...corpo.rows].filter(r=>r.cells.length>1);
-    const caixa = document.createElement('div'); caixa.className = 'admin-filtros';
+    const caixa = document.createElement('div'); caixa.className = 'admin-filtros'; caixa.dataset.filtrosAutomaticos = '';
     const busca = document.createElement('input'); busca.type='search'; busca.placeholder='Pesquisar nesta tabela'; busca.setAttribute('aria-label','Pesquisar nesta tabela');
     const label = document.createElement('label'); label.append('Pesquisa',busca); caixa.append(label);
     const selects = [];
@@ -27,6 +30,11 @@
     function filtrar(){ const termos=normalizar(busca.value).split(/\s+/).filter(Boolean); let n=0; for(const r of linhas()){ const texto=normalizar([...r.cells].filter((c,i)=>!/^ações$/i.test(cabecalhos[i]?.textContent.trim())).map(c=>c.textContent).join(' ')); r.hidden=!termos.every(t=>texto.includes(t)) || selects.some(({i,select})=>select.value && r.cells[i]?.textContent.trim()!==select.value); if(!r.hidden)n++; } contador.textContent=`${n} de ${linhas().length} registros`; }
     tabela.addEventListener('admin-dados-atualizados',filtrar); busca.addEventListener('input',filtrar); selects.forEach(({select})=>select.addEventListener('change',filtrar)); limpar.addEventListener('click',()=>{busca.value=''; selects.forEach(({select})=>select.value=''); filtrar(); busca.focus();}); filtrar();
   }
+  }
+  window.malbiFiltrosAdmin = inicializarFiltros;
+  inicializarFiltros();
+  if (window.malbiAdminDelegado) return;
+  window.malbiAdminDelegado = true;
   document.addEventListener('click', e=>{
     const abrir=e.target.closest('[data-admin-abrir]');
     if(abrir){const modal=document.getElementById(abrir.dataset.adminAbrir); if(modal instanceof HTMLDialogElement){modal.querySelector('form[data-form-boneca]')?.reset(); modal.showModal();} return;}

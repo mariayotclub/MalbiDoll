@@ -3,7 +3,7 @@ export const LIMITE_GRUPOS = 40;
 export const LIMITE_CORES = 40;
 export const hexValido = cor => typeof cor === 'string' && /^#[0-9a-f]{6}$/i.test(cor);
 
-// Paletas antigas (lista de HEX) representam a Cor 1, vinculada ao primeiro path.
+
 export function normalizarPaletas(valor) {
   if (!Array.isArray(valor)) throw new Error('Paleta de cores inválida.');
   const grupos = valor.length && valor.every(c => typeof c === 'string') ? [valor] : valor;
@@ -16,11 +16,11 @@ export function normalizarPaletas(valor) {
 }
 
 export function coresIniciais(paletas) {
-  // null representa uma camada ainda não alterada pelo usuário (cinza).
+
   return paletas.map(() => null);
 }
 
-// O pedido registra o HEX efetivamente exibido, inclusive o cinza inicial.
+
 export function coresParaPedido(selecao) {
   return selecao.map(cor => cor ?? COR_PADRAO);
 }
@@ -34,11 +34,34 @@ export function validarSelecao(paletas, selecao) {
   return selecao.map(cor => cor === null ? null : cor.toUpperCase());
 }
 
+export function pathsContorno(svg) {
+  const paths = Array.from(svg.querySelectorAll('path'));
+  const explicitos = paths.filter(path => /^line/i.test(path.id || ''));
+  if (explicitos.length) return explicitos;
+  if (svg.querySelector('image') || paths.length < 2) return [];
+  const marcados = paths.filter(path => path.classList.contains('line'));
+  return marcados.length === 1 ? marcados : paths.slice(0, 1);
+}
+
+export function pathsColoriveis(svg) {
+  const contornos = new Set(pathsContorno(svg));
+  return Array.from(svg.querySelectorAll('path')).filter(path => !contornos.has(path));
+}
+
+export function marcarContornos(svg) {
+  const contornos = new Set(pathsContorno(svg));
+  for (const path of svg.querySelectorAll('path')) {
+    path.classList.toggle('line', contornos.has(path));
+  }
+}
+
+
 export function aplicarCores(svg, selecao) {
-  const paths = svg.querySelectorAll('path');
+  const paths = pathsColoriveis(svg);
   selecao.forEach((escolha, indice) => {
     const cor = escolha ?? COR_PADRAO;
     if (!hexValido(cor) || !paths[indice]) return;
+    paths[indice].classList.remove('line');
     paths[indice].setAttribute('fill', cor);
     paths[indice].style.setProperty('fill', cor, 'important');
   });

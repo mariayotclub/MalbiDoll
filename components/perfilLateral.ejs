@@ -86,30 +86,33 @@
           </i>
         </summary>
         <div class="perfil-acordeao-conteudo perfil-subcategorias">
-          <button type="button" class="perfil-link-modal" data-abrir-modal-perfil="dados"></button>
-          <details>
-            <summary>Carteira</summary>
-            <p>O cartão é informado com segurança na etapa de pagamento. Cartões salvos ainda não estão disponíveis.</p>
-          </details>
-          <details>
-            <summary>Endereços</summary>
+          <div class="perfil-endereco-registro">
+            <small>Nome completo</small>
+            <strong><%= usuario.nome_completo || 'Não informado' %></strong>
+            <button type="button" class="perfil-edicao-abrir" data-abrir-modal-perfil="nomeCompleto" aria-label="Editar nome completo"><i data-lucide="pencil"></i> <%= usuario.nome_completo ? 'Editar nome completo' : 'Cadastrar nome completo' %></button>
+          </div>
+          <details class="perfil-enderecos">
+            <summary><i data-lucide="map-pin" aria-hidden="true"></i><span>Endereços</span><i data-lucide="chevron-down" class="perfil-endereco-seta" aria-hidden="true"></i></summary>
+            <% if (!(enderecosPerfil || []).length) { %>
+              <p class="perfil-enderecos-vazio">Nenhum endereço cadastrado.</p>
+            <% } %>
             <% (enderecosPerfil || []).forEach(endereco => { %>
-              <div class="perfil-endereco-registro">
+              <div class="perfil-endereco-registro<%= endereco.principal ? ' perfil-endereco-principal' : '' %>">
                 <strong><%= endereco.logradouro %>, <%= endereco.numero %></strong>
                 <span><%= endereco.bairro %> — <%= endereco.cidade %>/<%= endereco.estado %> · <%= endereco.cep %></span>
-                <% if (endereco.principal) { %><small>Endereço padrão</small><% } %>
+                <% if (endereco.principal) { %><small class="perfil-endereco-selo">Endereço padrão</small><% } %>
                 <div class="perfil-registro-acoes">
                   <% if (!endereco.principal) { %><form method="post" action="/perfil/enderecos/<%= endereco.id %>/principal">
                       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-                      <button type="submit">Definir como padrão</button>
+                      <button type="submit" class="perfil-endereco-definir">Definir como padrão</button>
                   </form><% } %>
                   <form method="post" action="/perfil/enderecos/<%= endereco.id %>/excluir" data-confirmacao="Este endereço será removido do seu perfil. Deseja continuar?" data-confirmacao-titulo="Excluir endereço?" data-confirmacao-acao="Excluir endereço" data-confirmacao-perigo="true">
                     <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-                    <button type="submit">Excluir</button>
+                    <button type="submit" class="perfil-endereco-excluir"><i data-lucide="trash-2" aria-hidden="true"></i>Excluir</button>
                   </form>
                 </div>
-                <details>
-                  <summary>Editar endereço</summary>
+                <details class="perfil-endereco-edicao">
+                  <summary><i data-lucide="pencil" aria-hidden="true"></i><span>Editar endereço</span><i data-lucide="chevron-down" class="perfil-endereco-seta" aria-hidden="true"></i></summary>
                   <form method="post" action="/perfil/enderecos/<%= endereco.id %>/editar" class="perfil-form">
                     <input type="hidden" name="_csrf" value="<%= csrfToken %>">
                     <label>CEP *<input name="cep" value="<%= endereco.cep %>" required maxlength="9">
@@ -126,15 +129,15 @@
                     </label>
                     <label>UF *<input name="estado" value="<%= endereco.estado %>" maxlength="2" required>
                     </label>
-                    <label>
+                    <label class="perfil-check">
                     <input type="checkbox" name="principal" <%= endereco.principal ? 'checked' : '' %>> Endereço padrão</label>
                     <button type="submit">Salvar endereço</button>
                   </form>
                 </details>
               </div>
             <% }) %>
-            <details>
-              <summary>Adicionar endereço</summary>
+            <details class="perfil-endereco-novo">
+              <summary><i data-lucide="plus" aria-hidden="true"></i><span>Adicionar endereço</span><i data-lucide="chevron-down" class="perfil-endereco-seta" aria-hidden="true"></i></summary>
               <form method="post" action="/perfil/enderecos" class="perfil-form">
                 <input type="hidden" name="_csrf" value="<%= csrfToken %>">
                 <label>CEP *<input name="cep" required maxlength="9" placeholder="00000-000">
@@ -151,7 +154,7 @@
                 </label>
                 <label>UF *<input name="estado" required maxlength="2" placeholder="RS">
                 </label>
-                <label>
+                <label class="perfil-check">
                 <input type="checkbox" name="principal"> Definir como padrão</label>
                 <button type="submit">Adicionar endereço</button>
               </form>
@@ -168,10 +171,11 @@
           </i>
         </summary>
         <div class="perfil-acordeao-conteudo perfil-pedidos-links">
-          <% if (!(pedidosPerfil || []).length) { %><p>Nenhum pedido de teste nesta sessão.</p><% } %>
-          <% (pedidosPerfil || []).forEach(pedido => { %>
+          <% if (!(pedidosPerfil || []).length) { %><p>Nenhum pedido encontrado.</p><% } %>
+          <% (pedidosPerfil || []).slice(0, 4).forEach(pedido => { %>
             <a href="/pedidos/<%= encodeURIComponent(pedido.numero) %>">Pedido <%= pedido.numero %></a>
           <% }) %>
+          <a href="/pedidos" class="perfil-pedidos-ver-mais">Ver mais</a>
         </div>
       </details>
       <details class="perfil-acordeao">

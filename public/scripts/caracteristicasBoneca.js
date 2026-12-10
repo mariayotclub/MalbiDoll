@@ -1,4 +1,4 @@
-(() => {
+window.malbiCaracteristicasBonecas = () => {
   'use strict';
   const grupos = [...document.querySelectorAll('[data-caracteristicas]')];
   if (!grupos.length) return;
@@ -21,10 +21,10 @@
     if (!resposta.ok || !dados || resposta.redirected) {
       const motivo = resposta.redirected || resposta.status === 401 || resposta.status === 403
         ? 'Sessão expirada ou sem autorização. Recarregue a página e entre novamente.'
-        : `Não foi possível atualizar a característica${resposta.status ? ` (HTTP ${resposta.status})` : ''}.`;
+        : `HTTP ${resposta.status}`;
       throw new Error(dados?.erro || motivo);
     }
-    if (acao === 'excluir' && dados.ok !== true) throw new Error('O servidor não confirmou a exclusão. Confira se os arquivos do backend foram atualizados.');
+    if (acao === 'excluir' && dados.ok !== true) throw new Error('Erro interno.');
     return dados;
   }
   function atualizarTodos() { controles.forEach(c=>c.render()); }
@@ -112,4 +112,5 @@
     }});
   }
   atualizarTodos();
-})();
+};
+window.malbiCaracteristicasBonecas();

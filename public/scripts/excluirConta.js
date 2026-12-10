@@ -46,10 +46,11 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 });
 
-// Os modais de edição reutilizam o componente e os estilos de confirmação existentes.
+
 document.addEventListener('DOMContentLoaded', () => {
     const modais = {
         dados: document.getElementById('modalEditarDados'),
+        nomeCompleto: document.getElementById('modalEditarNomeCompleto'),
         senha: document.getElementById('modalAlterarSenha'),
         foto: document.getElementById('modalEditarFoto')
     };
@@ -58,18 +59,21 @@ document.addEventListener('DOMContentLoaded', () => {
     function fechar(modal) {
         if (!modal) return;
         modal.hidden = true;
-        if (modal === modais.senha || modal === modais.foto) modal.querySelector('form')?.reset();
+        modal.querySelectorAll('input[type="password"]').forEach(input => { input.value = ''; });
+        const erro = modal.querySelector('.confirmacao-erro');
+        if (erro) { erro.hidden = true; erro.textContent = ''; }
+        if (modal === modais.senha || modal === modais.foto || modal === modais.nomeCompleto || modal === modais.dados) modal.querySelector('form')?.reset();
         origem?.focus();
     }
 
-    document.querySelectorAll('[data-abrir-modal-perfil]').forEach(botao => {
-        botao.addEventListener('click', () => {
+    document.addEventListener('click', evento => {
+        const botao = evento.target.closest('[data-abrir-modal-perfil]');
+        if (!botao) return;
             const modal = modais[botao.dataset.abrirModalPerfil];
             if (!modal) return;
             origem = botao;
             modal.hidden = false;
             modal.querySelector('input:not([type="hidden"])')?.focus();
-        });
     });
 
     Object.values(modais).forEach(modal => {

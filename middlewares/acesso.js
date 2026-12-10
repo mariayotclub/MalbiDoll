@@ -24,11 +24,11 @@ export function csrf(req, res, next) {
         return next();
     }
 
-    // O upload de foto é processado pelo Multer na rota /perfil/foto.
-    // Após o Multer preencher req.body, a mesma função csrf é executada novamente.
+
     if (req.is('multipart/form-data') && !req.body?._csrf && !req.get('x-csrf-token')) {
         if (req.path === '/perfil/foto' ||
-            /^\/bonecas\/\d+\/avaliacoes$/.test(req.path) ||
+            /^\/pedidos\/[^/]+\/avaliar$/.test(req.path) ||
+            /^\/avaliacoes\/\d+\/editar$/.test(req.path) ||
             /^\/admin\/bonecas(?:\/\d+\/editar)?$/.test(req.path) ||
             /^\/armario\/item(?:\/editar\/\d+)?$/.test(req.path)) {
             return next();

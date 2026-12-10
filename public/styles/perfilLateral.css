@@ -997,3 +997,189 @@ html[data-tema="escuro"] .perfil-painel .perfil-admin-subitens .admin-contador {
   background: #b9a5e8;
   color: #252130;
 }
+
+#perfilPainel .perfil-enderecos {
+  --endereco-fundo: #fff;
+  --endereco-borda: #e3d4cd;
+  --endereco-texto: #493e3b;
+  --endereco-secundario: #73655f;
+  --endereco-destaque: #35594e;
+  --endereco-suave: #e8f0eb;
+  --endereco-perigo: #a34a46;
+  --endereco-perigo-fundo: #f9ece9;
+}
+#perfilPainel .perfil-enderecos summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  list-style: none;
+  cursor: pointer;
+  color: var(--endereco-destaque);
+  font: 700 14px Nunito, sans-serif;
+  min-height: 36px;
+  box-sizing: border-box;
+}
+#perfilPainel .perfil-enderecos summary::-webkit-details-marker {
+  display: none;
+}
+#perfilPainel .perfil-enderecos summary::marker {
+  content: '';
+}
+#perfilPainel .perfil-enderecos summary svg,
+#perfilPainel .perfil-enderecos button svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+#perfilPainel .perfil-enderecos summary .perfil-endereco-seta {
+  margin-left: auto;
+  transition: transform .2s ease;
+}
+#perfilPainel .perfil-enderecos[open] > summary .perfil-endereco-seta,
+#perfilPainel .perfil-enderecos details[open] > summary .perfil-endereco-seta {
+  transform: rotate(180deg);
+}
+#perfilPainel .perfil-endereco-registro {
+  display: grid;
+  gap: 6px;
+  padding: 14px;
+  margin: 10px 0;
+  border: 1px solid var(--endereco-borda);
+  border-radius: 12px;
+  background: var(--endereco-fundo);
+  color: var(--endereco-texto);
+  min-width: 0;
+}
+#perfilPainel .perfil-endereco-principal {
+  border-color: var(--endereco-destaque);
+}
+#perfilPainel .perfil-endereco-registro > strong {
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+#perfilPainel .perfil-endereco-registro > span {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--endereco-secundario);
+}
+#perfilPainel .perfil-endereco-selo {
+  justify-self: start;
+  padding: 3px 9px;
+  border-radius: 20px;
+  background: var(--endereco-suave);
+  color: var(--endereco-destaque);
+  font-size: 12px;
+  font-weight: 700;
+}
+#perfilPainel .perfil-registro-acoes {
+  gap: 8px;
+  margin: 6px 0 0;
+}
+#perfilPainel .perfil-registro-acoes form {
+  margin: 0;
+}
+#perfilPainel .perfil-registro-acoes button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 7px 11px;
+  border: 1px solid var(--endereco-borda);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--endereco-destaque);
+  font: 700 13px Nunito, sans-serif;
+  cursor: pointer;
+}
+#perfilPainel .perfil-registro-acoes button:hover {
+  background: var(--endereco-suave);
+}
+#perfilPainel .perfil-registro-acoes .perfil-endereco-excluir {
+  color: var(--endereco-perigo);
+  border-color: var(--endereco-perigo);
+}
+#perfilPainel .perfil-registro-acoes .perfil-endereco-excluir:hover {
+  background: var(--endereco-perigo-fundo);
+}
+#perfilPainel .perfil-endereco-edicao > summary {
+  padding: 4px 0 0;
+}
+#perfilPainel .perfil-endereco-novo {
+  margin-top: 12px;
+}
+#perfilPainel .perfil-endereco-novo > summary {
+  padding: 10px 12px;
+  border: 1px dashed var(--endereco-destaque);
+  border-radius: 10px;
+  background: var(--endereco-suave);
+}
+#perfilPainel .perfil-enderecos .perfil-form {
+  gap: 10px;
+  margin: 8px 0 0;
+  padding: 8px 0 0;
+}
+#perfilPainel .perfil-enderecos .perfil-form label {
+  color: var(--endereco-texto);
+  min-width: 0;
+}
+#perfilPainel .perfil-enderecos .perfil-form input:not([type="checkbox"]) {
+  border-color: var(--endereco-borda);
+  background: var(--endereco-fundo);
+  color: var(--endereco-texto);
+}
+#perfilPainel .perfil-enderecos .perfil-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#perfilPainel .perfil-enderecos .perfil-check input {
+  margin: 0;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--endereco-destaque);
+}
+#perfilPainel .perfil-enderecos .perfil-form button {
+  min-height: 40px;
+  background: var(--endereco-destaque);
+  color: var(--endereco-fundo);
+}
+#perfilPainel .perfil-enderecos button:focus-visible,
+#perfilPainel .perfil-enderecos input:focus-visible {
+  outline: 2px solid var(--endereco-destaque);
+  outline-offset: 2px;
+}
+#perfilPainel .perfil-enderecos button:disabled {
+  opacity: .6;
+  cursor: wait;
+}
+#perfilPainel .perfil-enderecos-vazio {
+  margin: 8px 0;
+  font-size: 13px;
+  color: var(--endereco-secundario);
+}
+html[data-tema="escuro"] #perfilPainel .perfil-enderecos,
+[data-theme="dark"] #perfilPainel .perfil-enderecos,
+body.dark-mode #perfilPainel .perfil-enderecos {
+  --endereco-fundo: #262130;
+  --endereco-borda: #594c6d;
+  --endereco-texto: #e9e5f1;
+  --endereco-secundario: #bfb5cd;
+  --endereco-destaque: #c7b2f4;
+  --endereco-suave: #39304a;
+  --endereco-perigo: #f0a9ad;
+  --endereco-perigo-fundo: #402b39;
+}
+@media (prefers-reduced-motion: reduce) {
+  #perfilPainel .perfil-enderecos summary .perfil-endereco-seta {
+    transition: none;
+  }
+}
+
+.perfil-painel .perfil-pedidos-links > .perfil-pedidos-ver-mais {
+  color: var(--verde, #3a6057);
+  justify-content: center;
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

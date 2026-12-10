@@ -1,4 +1,5 @@
 import { JSDOM } from "jsdom";
+import { marcarContornos } from "../public/scripts/paletasItem.js";
 
 export function marcarLineart(svg) {
     if (typeof svg !== "string" || !svg.trim()) {
@@ -17,11 +18,7 @@ export function marcarLineart(svg) {
         throw new Error("SVG malformado.");
     }
 
-    const paths = documento.querySelectorAll("path");
-
-    if (paths.length > 0) {
-        paths[0].classList.add("line");
-    }
+    marcarContornos(documento.documentElement);
 
     return new janela.XMLSerializer().serializeToString(
         documento.documentElement

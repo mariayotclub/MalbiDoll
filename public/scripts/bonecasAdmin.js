@@ -1,7 +1,9 @@
-(() => {
+window.malbiVisibilidadeBonecas = () => {
   'use strict';
   const feedback = document.getElementById('boneca-visibilidade-feedback');
   for (const form of document.querySelectorAll('[data-boneca-visibilidade]')) {
+    if (form.dataset.visibilidadeInicializada) continue;
+    form.dataset.visibilidadeInicializada='sim';
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
       const button = form.querySelector('button');
@@ -21,7 +23,7 @@
         });
         const dados = await resposta.json().catch(() => null);
         if (!resposta.ok || !dados || typeof dados.ativo !== 'boolean' || String(dados.id) !== form.dataset.bonecaVisibilidade) {
-          throw new Error(dados?.erro || 'Não foi possível alterar a visibilidade. Atualize a página se necessário.');
+          throw new Error(dados?.erro || 'Erro interno.');
         }
         const ativo = dados.ativo;
         status.dataset.ativo = String(ativo);
@@ -43,4 +45,5 @@
       }
     });
   }
-})();
+};
+window.malbiVisibilidadeBonecas();

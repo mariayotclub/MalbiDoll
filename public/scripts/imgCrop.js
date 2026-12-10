@@ -133,13 +133,13 @@ function configurarEnvio(formId, inputId, tipo) {
 
         if (!canvas) {
             evento.preventDefault();
-            alert("Não foi possível gerar a miniatura.");
+            alert("Erro interno.");
             return;
         }
 
         inputProcessado.value = canvas.toDataURL("image/png");
 
-        // O envio normal preserva os demais listeners do editor.
+
     });
 }
 

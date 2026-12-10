@@ -25,7 +25,7 @@
       <%- include('../../components/dashboardMenu', { paginaAtual: '/admin/itens' }) %>
       <main class="dashboard-conteudo dashboard-pagina loja-main secao-loja">
         <h1>Itens de personalização</h1>
-        <div class="itens-filtros">
+        <div class="admin-filtros">
           <label>Pesquisar
             <input id="pesquisaItens" type="search" placeholder="Nome do item">
           </label>
@@ -40,6 +40,7 @@
           <label>Subcategoria
             <select id="filtroSubcategoria"><option value="">Todas</option></select>
           </label>
+          <button type="button" class="admin-secundario" id="limparFiltrosItens">Limpar filtros</button>
           <button type="button" class="botao-verde btn-abrir-modal" id="adicionarItem">Adicionar item</button>
         </div>
         <p id="statusItens" role="status"></p>

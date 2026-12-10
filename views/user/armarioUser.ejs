@@ -1,7 +1,5 @@
 <%
     const admin = typeof isAdmin !== 'undefined' && isAdmin === true;
-
-    // [ID do botão, nome exibido, nome da subcategoria no banco]
     const abas = [
         {
             id: 'Corpo',
@@ -153,24 +151,17 @@
         href="https://fonts.googleapis.com/css2?family=Fredoka:wght@300..700&family=Readex+Pro:wght@160..700&display=swap"
         rel="stylesheet"
     >
-    <% if (!admin) { %>
     <link rel="stylesheet" href="/styles/loja.css">
     <link rel="stylesheet" href="/styles/styleCabecalho.css">
-<% } %>
-    <link rel="stylesheet" href="/styles/style.css">
-    <link rel="stylesheet" href="/styles/temaArmario.css">
+    <link rel="stylesheet" href="/styles/style.css?v=armario7">
+    <link rel="stylesheet" href="/styles/temaArmario.css?v=armario7">
     <link rel="stylesheet" href="/styles/editorItem.css">
     <link rel="stylesheet" href="/styles/carrosselCorpos.css">
     <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" defer></script>
-    <% if (admin) { %>
-    <script src="/scripts/temaEscuro.js" defer>
-    </script>
-<% } else { %>
-<% } %>
-    <script src="/scripts/trocarCat.js" defer>
+    <script src="/scripts/trocarCat.js?v=armario7" defer>
     </script>
     <script src="/scripts/carrosselCorpos.js" defer></script>
-    <script type="module" src="/scripts/personalizaCorpo.js"></script>
+    <script type="module" src="/scripts/personalizaCorpo.js?v=armario7"></script>
     <% if (admin) { %>
     <link
             rel="stylesheet"
@@ -187,6 +178,7 @@
     <script type="module" src="/scripts/editorCores.js"></script>
     <script src="/scripts/imgCrop.js" defer>
     </script>
+    <script src="/scripts/armarioAdminParcial.js" defer></script>
     <script src="/scripts/delItens.js" defer>
     </script>
     <% } %>
@@ -207,35 +199,10 @@
     </script>
 
     
-    <% if (!admin) { %>
-      <%- include('../../components/cabecalho') %>
-    <% } %>
-<% if (admin) { %>
-    <link rel="stylesheet" href="/styles/temaEscuro.css">
-    <link rel="stylesheet" href="/styles/dashboardNavegacao.css">
-    <div class="dashboard-layout-editor"><%- include('../../components/dashboardMenu',{paginaAtual:'/admin/armario'}) %></div>
-    <button
-        type="button"
-        id="alternarTema"
-        class="armario-alternar-tema contas-alternar-tema"
-        aria-label="Ativar modo escuro"
-        title="Ativar modo escuro"
-    >
-      <span class="tema-icone" aria-hidden="true">
-        <i data-lucide="moon"></i>
-      </span>
-    </button>
-<% } %>
+    <%- include('../../components/cabecalho') %>
     <% if (admin) { %>
-    <a href="/admin" class="setaVoltar" aria-label="Voltar para o painel administrativo">
-      <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M19 12H5">
-        </path>
-        <path d="M12 19l-7-7 7-7">
-        </path>
-      </svg>
-    </a>
-<% } %>
+    <link rel="stylesheet" href="/styles/dashboardNavegacao.css">
+    <% } %>
     <% if (admin) { %>
     <div
             id="categoriasData"
@@ -249,18 +216,24 @@
     </script>
     <% } %>
     <main class="armario-area" aria-label="Personalização da boneca">
+    <% if (admin) { %>
+    <div class="dashboard-layout-editor"><%- include('../../components/dashboardMenu',{paginaAtual:'/admin/armario'}) %></div>
+    <% } %>
     <div class="quadrado">
       <% abas.forEach(aba => { %>
-      <div id="cat<%= aba.id %>">
+      <div id="cat<%= aba.id %>"<% if (aba.id !== 'Corpo') { %> class="catalogo-com-filtros"<% } %>>
         <div class="titulo-container">
           <div class="titulo">
             <%= aba.titulo %>
           </div>
           <div class="subtitulo">
-            <%= aba.subs[0][1] %>
+            <%= aba.id !== 'Corpo' ? 'Todos' : aba.subs[0][1] %>
           </div>
         </div>
         <div class="linhaSubCat">
+          <% if (aba.id !== 'Corpo') { %>
+          <button type="button" class="categoria filtro-todos" data-todos="true" data-nome="Todos" aria-pressed="true" onclick="trocarsubCat(this)">Todos</button>
+          <% } %>
           <% aba.subs.forEach(([id, nomeExibido]) => { %>
           <button
                             type="button"
@@ -270,10 +243,20 @@
                             aria-label="<%= nomeExibido %>"
                             title="<%= nomeExibido %>"
                             onclick="trocarsubCat(this)"
-                        >
+                            aria-pressed="false"
+                        ><% if (aba.id !== 'Corpo') { %><%= nomeExibido %><% } %>
           </button>
           <% }) %>
         </div>
+        <% if (aba.id !== 'Corpo') { %>
+        <div class="grade-catalogo">
+          <% if (admin) {
+            const nomesCategorias = { Maquiagem: "Maquiagens", Vestido: "Vestidos", Bottom: "Bottoms", Meia: "Meias", Sapato: "Sapatos", Acessorio: "Acessórios", Extra: "Extras" };
+            const categoria = categorias.find(c => c.nome === (nomesCategorias[aba.id] || aba.id));
+          %>
+          <button type="button" class="btn-card-add btn-abrir-modal btn-adicionar-todos" data-categoria-id="<%= categoria?.id ?? '' %>" title="Adicionar item" aria-label="Adicionar item">+</button>
+          <% } %>
+        <% } %>
         <% aba.subs.forEach(([id, nomeExibido, nomeBanco]) => {
                     const nomesCategorias = { Maquiagem: "Maquiagens", Vestido: "Vestidos", Bottom: "Bottoms", Meia: "Meias", Sapato: "Sapatos", Acessorio: "Acessórios", Extra: "Extras" };
                     const info = getSubId(nomeBanco, nomesCategorias[aba.id] || aba.id);
@@ -321,7 +304,7 @@
                 aria-label="Remover <%= item.nome %> da boneca"
                 title="Remover da boneca"
                 hidden
-            >&times;</button>
+            ><%= admin ? '−' : '×' %></button>
             <% } %>
             <% if (admin) { %>
             <button
@@ -347,6 +330,9 @@
                                     >
               E
             </button>
+            <% } %>
+            <% if (nomeBanco === 'Olhos') { %>
+            <button type="button" class="btn-cilios-armario" aria-label="Ocultar cílios" aria-pressed="false" hidden>Ocultar cílios</button>
             <% } %>
             <div class="svg-wrapper">
               <% if (aba.id === 'Corpo') { %>
@@ -382,7 +368,7 @@
           <% if (admin) { %>
           <button
                                 type="button"
-                                class="btn-card-add btn-abrir-modal"
+                                class="btn-card-add btn-abrir-modal<%= aba.id !== 'Corpo' ? ' btn-adicionar-subcategoria' : '' %>"
                                 data-categoria-id="<%= info.catId %>"
                                 data-subcategoria-id="<%= info.subId %>"
                                 title="Adicionar item"
@@ -393,6 +379,7 @@
           <% } %>
         </div>
         <% }) %>
+        <% if (aba.id !== 'Corpo') { %></div><% } %>
       </div>
       <% }) %>
     </div>
@@ -409,8 +396,8 @@
       </button>
       <% }) %>
     </div>
-    <aside id="coresArmario" class="cores-armario" aria-label="Cores da peça" hidden>
-      <select id="pecaCores" aria-label="Peça para colorir"></select>
+    <aside id="coresArmario" class="cores-armario" aria-label="Peças equipadas e cores" hidden>
+      <div id="pecasEquipadas" class="pecas-equipadas" role="group" aria-label="Peças equipadas"></div>
       <div id="gruposCores" class="cores-armario-grupos"></div>
       <div id="opcoesCores" class="cores-armario-opcoes" role="group" hidden></div>
     </aside>
@@ -426,9 +413,7 @@
     <%- include('../../components/modalConfirmacao') %>
     <%- include('../../components/modalEdicao') %>
     <% } %>
-    <% if (!admin) { %>
-  
-<% } %>
+<% if (!admin) { %><p id="statusCarrinhoArmario" role="status" class="status-carrinho-armario" hidden></p><% } %>
 <footer class="armario-rodape" aria-label="Resumo da personalização">
       <div class="armario-rodape-resumo">
         <img class="armario-logo armario-logo-clara" src="/assets/logoMalbi_verde.svg" alt="" aria-hidden="true">
@@ -447,5 +432,5 @@
         <button type="button" id="finalizarPersonalizacao" class="armario-finalizar armario-compra-direta">Comprar agora</button>
       </div><% } %>
     </footer>
-  </body>
+</body>
 </html>

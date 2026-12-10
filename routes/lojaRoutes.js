@@ -1,3 +1,4 @@
+import { confirmarEntrega, itensAvaliaveis, publicarAvaliacao, editarAvaliacao, excluirAvaliacao } from '../services/avaliacaoService.js';
 import { apresentarPedido, gruposPedido, statusConjunto, podeEnviar, fluxos, rotulos } from '../services/fluxoPedidoService.js';
 import { ambiente, reembolsar, mensagemReembolso, transacao } from '../services/pagamentoService.js';
 import pool from '../config/database.js';
@@ -7,6 +8,7 @@ import path from 'node:path';
 import Loja from '../models/lojaModel.js';
 import armarioController from '../controllers/armarioController.js';
 import { csrf, exigirLogin, exigirAdmin } from '../middlewares/acesso.js';
+import { apresentarTextoPagamento } from '../utils/apresentacaoPagamento.js';
 import { registrarAuditoria } from '../utils/auditoria.js';
 import { listarOpcoes, criarOpcao, excluirOpcao, validarOpcao } from '../services/caracteristicasBonecaService.js';
 
@@ -45,7 +47,7 @@ const moeda = valor => Number(valor).toLocaleString('pt-BR', {
   currency: 'BRL'
 });
 
-// Detecta o formato pelos bytes reais, não apenas pelo nome do arquivo.
+
 function detectarTipo(buffer) {
   if (!Buffer.isBuffer(buffer)) return null;
 
@@ -152,8 +154,8 @@ function render(res, pagina, variaveis = {}) {
 }
 
 function erro(res, falha) {
-  console.error('Erro na loja NP:', falha);
-  return res.status(500).send('Não foi possível concluir a operação. Verifique o banco de dados.');
+  console.error(falha);
+  return res.sendStatus(500);
 }
 
 router.get('/favoritos', exigirLogin, async (req, res, next) => {
@@ -177,7 +179,7 @@ router.post('/api/favoritos/:id', exigirLogin, async (req, res, next) => {
   }
 });
 
-// Catálogo público
+
 router.get('/bonecas', async (req, res) => {
   try {
     render(res, 'user/bonecas', { bonecas: await Loja.listar() });
@@ -209,7 +211,9 @@ router.get('/avaliacoes/:id/foto', async (req, res) => {
     const id = numero(req.params.id);
     if (!id) return res.sendStatus(404);
 
-    const imagem = await Loja.foto(id);
+    const { rows: [avaliacao] } = await pool.query('SELECT boneca_id, usuario_id, foto FROM avaliacoes_np WHERE id=$1', [id]);
+    if (!avaliacao || (!avaliacao.boneca_id && req.usuario?.tipo !== 'admin' && (!req.usuario || req.usuario.id !== avaliacao.usuario_id))) return res.sendStatus(404);
+    const imagem = avaliacao.foto;
     if (!imagem) return res.sendStatus(404);
 
     res.set({
@@ -239,44 +243,79 @@ router.get('/bonecas/:id', async (req, res) => {
   }
 });
 
-router.post('/bonecas/:id/avaliacoes', exigirLogin, upload.single('foto'), csrf, async (req, res) => {
+router.get('/pedidos/:numero/avaliar', exigirLogin, async (req, res, next) => {
   try {
-    const id = numero(req.params.id);
-    const boneca = id && await Loja.obter(id);
-    if (!boneca || !boneca.ativo) return res.sendStatus(404);
-
-    const nome = String(req.usuario.nome).trim();
-    const comentario = String(req.body.comentario || '').trim();
-    const estrelas = Number(req.body.estrelas);
-
-    if (!comentario || comentario.length > 2000 ||
-      !Number.isInteger(estrelas) || estrelas < 0 || estrelas > 5) {
-      return res.status(400).send('Dados da avaliação inválidos.');
-    }
-
-    await Loja.avaliar({ id, nome, usuarioId: req.usuario.id, comentario, estrelas, foto: imagemValida(req.file) });
-    res.redirect(`/bonecas/${id}#avaliacoes`);
-  } catch (falha) {
-    res.status(400).send(falha.message);
-  }
+    const { rows: [pedido] } = await pool.query('SELECT * FROM pedidos WHERE numero=$1 AND usuario_id=$2', [req.params.numero, req.usuario.id]);
+    if (!pedido) return res.sendStatus(404);
+    if (pedido.producao_status !== 'entregue') return res.sendStatus(403);
+    const { rows } = await pool.query('SELECT id, item_chave, estrelas, comentario, resposta_admin, foto IS NOT NULL AS tem_foto FROM avaliacoes_np WHERE pedido_id=$1 AND usuario_id=$2', [pedido.id, req.usuario.id]);
+    const publicadas = new Map(rows.map(a => [a.item_chave, a]));
+    const itens = itensAvaliaveis(pedido).map(i => ({ ...i, avaliacao: publicadas.get(i.chave) }));
+    render(res, 'user/publicarAvaliacoes', { pedido, itens, publicada: req.query.publicada === '1' });
+  } catch (erro) { next(erro); }
 });
 
-// Administração protegida em todas as rotas deste módulo.
+router.post('/pedidos/:numero/avaliar', exigirLogin, upload.single('foto'), async (req, res, next) => {
+  try {
+    if (!req.body._csrf || req.body._csrf !== req.session.csrfToken) return res.sendStatus(403);
+    const chave = String(req.body.item_chave || '');
+    const comentario = String(req.body.comentario || '').trim();
+    const estrelas = Number(req.body.estrelas);
+    if (!chave || !comentario || comentario.length > 2000 || req.body.estrelas === '' || !Number.isInteger(estrelas) || estrelas < 0 || estrelas > 5) return res.sendStatus(400);
+    if (req.file && detectarTipo(req.file.buffer) !== req.file.mimetype) return res.sendStatus(400);
+    const foto = imagemValida(req.file);
+    const status = await transacao(c => publicarAvaliacao(c, { numero: req.params.numero, usuarioId: req.usuario.id, nome: req.usuario.nome, chave, estrelas, comentario, foto }));
+    if (status !== 201) return res.sendStatus(status);
+    res.redirect(303, `/pedidos/${encodeURIComponent(req.params.numero)}/avaliar?publicada=1`);
+  } catch (erro) { next(erro); }
+});
 
-// Administração de avaliações.
+
+function retornoAvaliacao(avaliacao, origem) {
+  if (origem === 'pedido' && avaliacao.pedido_numero) return `/pedidos/${encodeURIComponent(avaliacao.pedido_numero)}/avaliar`;
+  if (avaliacao.boneca_id) return `/bonecas/${avaliacao.boneca_id}#avaliacoes`;
+  if (avaliacao.pedido_numero) return `/pedidos/${encodeURIComponent(avaliacao.pedido_numero)}/avaliar`;
+  return '/bonecas';
+}
+
+router.post('/avaliacoes/:id/editar', exigirLogin, upload.single('foto'), async (req, res, next) => {
+  try {
+    if (!req.body._csrf || req.body._csrf !== req.session.csrfToken) return res.sendStatus(403);
+    const id = numero(req.params.id);
+    if (!id) return res.sendStatus(404);
+    const comentario = typeof req.body.comentario === 'string' ? req.body.comentario.trim() : '';
+    const nota = req.body.estrelas;
+    if (!comentario || comentario.length > 2000 || typeof nota !== 'string' || !/^[0-5]$/.test(nota)) return res.sendStatus(400);
+    if (req.file && detectarTipo(req.file.buffer) !== req.file.mimetype) return res.sendStatus(400);
+    const avaliacao = await editarAvaliacao(pool, { id, usuarioId: req.usuario.id, estrelas: Number(nota), comentario, foto: imagemValida(req.file), removerFoto: req.body.remover_foto === '1' });
+    if (!avaliacao) return res.sendStatus(404);
+    res.redirect(303, retornoAvaliacao(avaliacao, req.body.origem));
+  } catch (erro) { next(erro); }
+});
+
+router.post('/avaliacoes/:id/excluir', exigirLogin, csrf, async (req, res, next) => {
+  try {
+    const id = numero(req.params.id);
+    if (!id) return res.sendStatus(404);
+    const avaliacao = await excluirAvaliacao(pool, { id, usuarioId: req.usuario.id });
+    if (!avaliacao) return res.sendStatus(404);
+    res.redirect(303, retornoAvaliacao(avaliacao, req.body.origem));
+  } catch (erro) { next(erro); }
+});
+
 router.get('/admin/avaliacoes', exigirLogin, exigirAdmin, async (req, res, next) => {
   try {
     const pool = (await import('../config/database.js')).default;
     const busca = String(req.query.busca || '').trim().slice(0, 100);
     const status = ['todas', 'pendentes', 'respondidas'].includes(req.query.status) ? req.query.status : 'todas';
     const ordem = ['recentes', 'antigas', 'menores'].includes(req.query.ordem) ? req.query.ordem : 'recentes';
-    const filtros = ['(b.nome ILIKE $1 OR a.comentario ILIKE $1 OR COALESCE(u.nome,a.nome) ILIKE $1)'];
+    const filtros = ['(COALESCE(b.nome,a.produto_nome) ILIKE $1 OR a.comentario ILIKE $1 OR COALESCE(u.nome,a.nome) ILIKE $1)'];
     const valores = ['%' + busca + '%']; const nota = Number(req.query.nota);
     if (req.query.nota !== undefined && req.query.nota !== '' && Number.isInteger(nota) && nota >= 0 && nota <= 5) { valores.push(nota); filtros.push('a.estrelas=$' + valores.length) }
     if (status === 'pendentes') filtros.push('a.resposta_admin IS NULL');
     if (status === 'respondidas') filtros.push('a.resposta_admin IS NOT NULL');
     const ordenar = ordem === 'antigas' ? 'a.criado_em ASC' : ordem === 'menores' ? 'a.estrelas ASC,a.criado_em DESC' : 'a.criado_em DESC';
-    const avaliacoes = (await pool.query(`SELECT a.id,a.boneca_id,b.nome AS produto,a.usuario_id,COALESCE(u.nome,a.nome) AS cliente,a.estrelas,a.comentario,a.foto IS NOT NULL AS tem_foto,a.criado_em,a.resposta_admin,a.resposta_em FROM avaliacoes_np a JOIN bonecas_np b ON b.id=a.boneca_id LEFT JOIN usuarios u ON u.id=a.usuario_id WHERE ${filtros.join(' AND ')} ORDER BY ${ordenar} LIMIT 300`, valores)).rows;
+    const avaliacoes = (await pool.query(`SELECT a.id,a.boneca_id,COALESCE(b.nome,a.produto_nome) AS produto,a.usuario_id,COALESCE(u.nome,a.nome) AS cliente,a.estrelas,a.comentario,a.foto IS NOT NULL AS tem_foto,a.criado_em,a.resposta_admin,a.resposta_em FROM avaliacoes_np a LEFT JOIN bonecas_np b ON b.id=a.boneca_id LEFT JOIN usuarios u ON u.id=a.usuario_id WHERE ${filtros.join(' AND ')} ORDER BY ${ordenar} LIMIT 300`, valores)).rows;
     const resumo = (await pool.query('SELECT COUNT(*)::int AS total,COUNT(*) FILTER(WHERE resposta_admin IS NULL)::int AS pendentes,COALESCE(ROUND(AVG(estrelas)::numeric,1),0) AS media FROM avaliacoes_np')).rows[0];
     res.render('admin/avaliacoes', { avaliacoes, resumo, busca, nota: req.query.nota || '', status, ordem });
   } catch (e) { next(e) }
@@ -296,22 +335,24 @@ const pool = (await import('../config/database.js')).default; const id = numero(
 } catch (e) { next(e) }
 });
 
-// Clientes e moderação de avaliações.
+
 router.get('/admin/clientes', exigirLogin, exigirAdmin, async (req, res, next) => {
   try {
     const pool = (await import('../config/database.js')).default;
     const busca = String(req.query.busca || '').slice(0, 100);
+    const statusConta = ['ativa', 'bloqueada'].includes(req.query.status) ? req.query.status : '';
     const aba = ['clientes', 'denuncias', 'arquivadas'].includes(req.query.aba) ? req.query.aba : 'clientes';
     const clientes = (await pool.query(`SELECT u.id,u.nome,u.apelido,u.email,u.criado_em,u.bloqueado_em,u.bloqueio_motivo,
    (SELECT COUNT(*)::int FROM denuncias_avaliacoes d WHERE d.denunciado_id=u.id) AS recebidas,
    (SELECT COUNT(*)::int FROM denuncias_avaliacoes d WHERE d.denunciante_id=u.id) AS realizadas
    FROM usuarios u WHERE u.tipo='cliente' AND (u.nome ILIKE $1 OR u.email ILIKE $1 OR u.apelido ILIKE $1)
-   ORDER BY u.criado_em DESC LIMIT 250`, ['%' + busca + '%'])).rows;
+   AND ($2 = '' OR ($2 = 'ativa' AND u.bloqueado_em IS NULL) OR ($2 = 'bloqueada' AND u.bloqueado_em IS NOT NULL))
+   ORDER BY u.criado_em DESC LIMIT 250`, ['%' + busca + '%', statusConta])).rows;
     const denuncias = (await pool.query(`SELECT d.*,a.comentario,a.estrelas,a.boneca_id, autor.nome AS denunciado_nome, reporter.nome AS denunciante_nome
    FROM denuncias_avaliacoes d JOIN avaliacoes_np a ON a.id=d.avaliacao_id
    JOIN usuarios autor ON autor.id=d.denunciado_id JOIN usuarios reporter ON reporter.id=d.denunciante_id
    WHERE d.status = $1 ORDER BY d.criado_em DESC LIMIT 250`, [aba === 'arquivadas' ? 'arquivada' : 'pendente'])).rows;
-    res.render('admin/clientes', { clientes, denuncias, busca, aba });
+    res.render('admin/clientes', { clientes, denuncias, busca, aba, statusConta });
   } catch (e) { next(e) }
 });
 router.post('/admin/clientes/:id/bloqueio', exigirLogin, exigirAdmin, csrf, async (req, res, next) => {
@@ -382,9 +423,9 @@ router.get('/admin', async (req, res, next) => {
     ] = await Promise.all([
       pool.query(`SELECT
         (SELECT COUNT(*)::int FROM pedidos) AS pedidos,
-        (SELECT COUNT(*)::int FROM pedidos WHERE pagamento_ambiente = 'simulado' AND pagamento_status = 'pago') AS pagos,
-        (SELECT COALESCE(SUM(total), 0)::numeric FROM pedidos WHERE pagamento_ambiente = 'simulado' AND pagamento_status = 'pago') AS faturamento,
-        (SELECT COUNT(*)::int FROM pedidos WHERE pagamento_ambiente='simulado' AND pagamento_status IN ('aguardando','pendente')) AS pendentes,
+        (SELECT COUNT(*)::int FROM pedidos WHERE pagamento_ambiente = 'teste' AND stripe_expira_em IS NOT NULL AND pagamento_status = 'pago') AS pagos,
+        (SELECT COALESCE(SUM(total), 0)::numeric FROM pedidos WHERE pagamento_ambiente = 'teste' AND stripe_expira_em IS NOT NULL AND pagamento_status = 'pago') AS faturamento,
+        (SELECT COUNT(*)::int FROM pedidos WHERE pagamento_ambiente='teste' AND stripe_expira_em IS NOT NULL AND pagamento_status IN ('aguardando','pendente')) AS pendentes,
         (SELECT COUNT(*)::int FROM bonecas_np WHERE ativo = TRUE) AS bonecas,
         (SELECT COUNT(*)::int FROM itens) AS itens,
         (SELECT COUNT(*)::int FROM usuarios WHERE tipo = 'cliente') AS clientes,
@@ -401,21 +442,21 @@ router.get('/admin', async (req, res, next) => {
         ) AS meses(mes)
         LEFT JOIN pedidos p ON p.criado_em >= meses.mes
           AND p.criado_em < meses.mes + INTERVAL '1 month'
-          AND p.pagamento_ambiente = 'simulado' AND p.pagamento_status = 'pago'
+          AND p.pagamento_ambiente = 'teste' AND p.stripe_expira_em IS NOT NULL AND p.pagamento_status = 'pago'
         GROUP BY meses.mes ORDER BY meses.mes`, [periodo]),
       pool.query(`SELECT tipo, COUNT(*)::int AS quantidade,
         COALESCE(SUM(total), 0)::numeric AS faturamento
-        FROM pedidos WHERE pagamento_ambiente = 'simulado' AND pagamento_status = 'pago'
+        FROM pedidos WHERE pagamento_ambiente = 'teste' AND stripe_expira_em IS NOT NULL AND pagamento_status = 'pago'
         GROUP BY tipo`),
       pool.query(`SELECT item->>'nome' AS nome,
         SUM(COALESCE((item->>'quantidade')::int, 1))::int AS quantidade
         FROM pedidos p CROSS JOIN LATERAL jsonb_array_elements(p.itens) AS item
-        WHERE (p.tipo = 'np' OR (p.tipo='misto' AND item->>'tipo'='np')) AND p.pagamento_ambiente = 'simulado' AND p.pagamento_status = 'pago'
+        WHERE (p.tipo = 'np' OR (p.tipo='misto' AND item->>'tipo'='np')) AND p.pagamento_ambiente = 'teste' AND p.stripe_expira_em IS NOT NULL AND p.pagamento_status = 'pago'
         GROUP BY item->>'nome' ORDER BY quantidade DESC, nome ASC LIMIT 5`),
       pool.query(`SELECT item->>'nome' AS nome,
         SUM(COALESCE((item->>'quantidade')::int, 1))::int AS quantidade
         FROM pedidos p CROSS JOIN LATERAL jsonb_array_elements(p.itens) AS item
-        WHERE (p.tipo = 'personalizada' OR (p.tipo='misto' AND item->>'tipo'='personalizada')) AND p.pagamento_ambiente = 'simulado' AND p.pagamento_status = 'pago'
+        WHERE (p.tipo = 'personalizada' OR (p.tipo='misto' AND item->>'tipo'='personalizada')) AND p.pagamento_ambiente = 'teste' AND p.stripe_expira_em IS NOT NULL AND p.pagamento_status = 'pago'
         GROUP BY item->>'nome' ORDER BY quantidade DESC, nome ASC LIMIT 5`),
       pool.query(`SELECT numero, cliente_nome, tipo, total, entregue_em
         FROM pedidos WHERE producao_status = 'entregue'
@@ -541,16 +582,12 @@ router.post('/admin/administradores/:id/remover', csrf, async (req, res, next) =
   }
 });
 
-// Pagamentos de demonstração: os valores não representam dinheiro recebido.
-router.get('/admin/devolucoes', exigirAdmin, (req, res) => {
-  res.redirect('/admin/pagamentos?aba=reembolsos');
-});
 
 router.get('/admin/pagamentos', async (req, res, next) => {
   try {
     const pool = (await import('../config/database.js')).default;
     const aba = ['visao', 'transacoes', 'reembolsos'].includes(req.query.aba) ? req.query.aba : 'visao';
-    const status = ['pago', 'aprovado', 'aguardando', 'pendente', 'recusado', 'reembolsado'].includes(req.query.status) ? req.query.status : '';
+    const status = ['pago', 'aprovado', 'aguardando', 'pendente', 'recusado', 'reembolsado','expirado'].includes(req.query.status) ? req.query.status : '';
     const busca = String(req.query.busca || '').trim().slice(0, 100);
     const inicio = /^\d{4}-\d{2}-\d{2}$/.test(req.query.inicio || '') ? req.query.inicio : '';
     const fim = /^\d{4}-\d{2}-\d{2}$/.test(req.query.fim || '') ? req.query.fim : '';
@@ -567,12 +604,12 @@ router.get('/admin/pagamentos', async (req, res, next) => {
         COALESCE(SUM(total) FILTER (WHERE pagamento_status IN ('aguardando','pendente')),0) AS pendente,
         COALESCE(SUM(total) FILTER (WHERE pagamento_status = 'reembolsado'),0) AS reembolsado,
         COUNT(*) FILTER (WHERE pagamento_status IN ('pago','aprovado'))::int AS aprovados
-        FROM pedidos WHERE pagamento_ambiente = 'simulado'`),
+        FROM pedidos WHERE pagamento_ambiente = 'teste' AND stripe_expira_em IS NOT NULL`),
       pool.query(`SELECT COUNT(*)::int AS total FROM pedidos WHERE ${where}`, filtros),
       pool.query(`SELECT id, numero, cliente_nome, cliente_email, total, pagamento_metodo, pagamento_status, pagamento_ambiente, pago_em, criado_em
         FROM pedidos WHERE ${where} ORDER BY criado_em DESC, id DESC LIMIT 20 OFFSET $5`, [...filtros, (pagina - 1) * 20]),
       pool.query(`SELECT h.*, p.numero, p.cliente_nome FROM pagamento_historico h JOIN pedidos p ON p.id=h.pedido_id ORDER BY h.criado_em DESC, h.id DESC LIMIT 100`),
-      pool.query(`SELECT s.*, p.numero, p.cliente_nome, p.total, p.pagamento_ambiente FROM solicitacoes_reembolso s JOIN pedidos p ON p.id=s.pedido_id ORDER BY s.criado_em DESC LIMIT 100`),
+      pool.query(`SELECT s.*, p.numero, p.cliente_nome, p.cliente_email, p.total, p.pagamento_ambiente, p.stripe_expira_em FROM solicitacoes_reembolso s JOIN pedidos p ON p.id=s.pedido_id ORDER BY s.criado_em DESC LIMIT 100`),
       pool.query(`WITH meses AS (
         SELECT generate_series(
           date_trunc('month', CURRENT_DATE) - ($1::int - 1) * INTERVAL '1 month',
@@ -582,16 +619,17 @@ router.get('/admin/pagamentos', async (req, res, next) => {
       SELECT to_char(meses.mes, 'MM/YYYY') AS rotulo,
            COALESCE(SUM(p.total) FILTER (WHERE p.pagamento_status IN ('pago', 'aprovado')), 0) AS total
       FROM meses LEFT JOIN pedidos p
-        ON p.pagamento_ambiente='simulado' AND p.pago_em >= meses.mes AND p.pago_em < meses.mes + INTERVAL '1 month'
+        ON p.pagamento_ambiente='teste' AND p.stripe_expira_em IS NOT NULL AND p.pago_em >= meses.mes AND p.pago_em < meses.mes + INTERVAL '1 month'
       GROUP BY meses.mes ORDER BY meses.mes`, [periodo]),
       pool.query(`SELECT CASE
         WHEN pagamento_status IN ('pago', 'aprovado') THEN 'Aprovados'
         WHEN pagamento_status IN ('aguardando', 'pendente') THEN 'Pendentes'
         WHEN pagamento_status = 'recusado' THEN 'Recusados'
+        WHEN pagamento_status = 'expirado' THEN 'Expirados'
         WHEN pagamento_status = 'reembolsado' THEN 'Reembolsados'
         ELSE 'Outros' END AS status, COUNT(*)::int AS quantidade
         FROM pedidos
-        WHERE pagamento_ambiente='simulado' AND criado_em >= date_trunc('month', CURRENT_DATE) - ($1::int - 1) * INTERVAL '1 month'
+        WHERE pagamento_ambiente='teste' AND stripe_expira_em IS NOT NULL AND criado_em >= date_trunc('month', CURRENT_DATE) - ($1::int - 1) * INTERVAL '1 month'
           AND criado_em < date_trunc('month', CURRENT_DATE) + INTERVAL '1 month'
         GROUP BY 1`, [periodo])
     ]);
@@ -599,7 +637,7 @@ router.get('/admin/pagamentos', async (req, res, next) => {
       aba, status, busca, inicio, fim, pagina, periodo,
       receitaMensal: receitaResultado.rows, statusGrafico: statusResultado.rows,
       paginas: Math.max(1, Math.ceil(contagem.rows[0].total / 20)),
-      indicadores: resumo.rows[0], transacoes: lista.rows, historico: historico.rows, solicitacoes: solicitacoes.rows, moeda,
+      indicadores: resumo.rows[0], transacoes: lista.rows, historico: historico.rows.map(h => ({...h, observacao: apresentarTextoPagamento(h.observacao)})), solicitacoes: solicitacoes.rows, moeda,
       mensagem: ['aprovado', 'recusado', 'reembolsado'].includes(req.query.msg) ? req.query.msg : ''
     });
   } catch (erro) { next(erro); }
@@ -612,9 +650,9 @@ router.post('/admin/pagamentos/reembolsos/:id/decisao', exigirAdmin, csrf, async
     if (!id || !['aprovado','recusado'].includes(decisao)) return res.sendStatus(400);
     if (decisao === 'aprovado') await reembolsar(id,req.usuario.id);
     else await transacao(async c => {
-      const r = await c.query("UPDATE solicitacoes_reembolso SET status='recusado',analisado_em=now() WHERE id=$1 AND status='pendente' AND EXISTS (SELECT 1 FROM pedidos p WHERE p.id=solicitacoes_reembolso.pedido_id AND p.pagamento_ambiente='simulado') RETURNING id",[id]);
+      const r = await c.query("UPDATE solicitacoes_reembolso SET status='recusado',analisado_em=now() WHERE id=$1 AND status='pendente' AND EXISTS (SELECT 1 FROM pedidos p WHERE p.id=solicitacoes_reembolso.pedido_id AND (p.pagamento_ambiente='simulado' OR (p.pagamento_ambiente='teste' AND p.stripe_expira_em IS NOT NULL))) RETURNING id",[id]);
       if (!r.rowCount) throw Object.assign(new Error('Solicitação não disponível.'),{publico:true,code:409});
-      await mensagemReembolso(c,id,'Sua solicitação de reembolso foi recusada. Consulte o atendimento para mais informações.');
+      await mensagemReembolso(c,id,'Sua solicitação de reembolso foi recusada. Responda a este e-mail para mais informações.');
     });
     res.redirect('/admin/pagamentos?aba=reembolsos');
   } catch(e) { if(e.publico) return res.status(e.code).send(e.message); next(e); }
@@ -639,17 +677,37 @@ router.get('/admin/pedidos', async (req, res, next) => {
     const status = String(req.query.status || '');
     const busca = String(req.query.busca || '').trim().slice(0, 100);
     const pagina = Math.max(1, Math.min(100000, Number.parseInt(req.query.pagina, 10) || 1));
-    const filtros = [tipo, status, `%${busca}%`, ambiente()];
-    const where = `($1 = '' OR tipo = $1 OR (tipo = 'misto' AND $1 IN ('np','personalizada'))) AND pagamento_status IN ('pago','aprovado') AND pagamento_ambiente = $4 AND NOT EXISTS (SELECT 1 FROM solicitacoes_reembolso s WHERE s.pedido_id=pedidos.id AND s.status IN ('processando','falha')) AND producao_status NOT IN ('enviado', 'entregue', 'cancelado') AND ($2 = '' OR producao_status = $2)
-      AND ($3 = '%%' OR numero ILIKE $3 OR cliente_nome ILIKE $3)`;
+    const pagamento = ['pago','aprovado'].includes(req.query.pagamento) ? req.query.pagamento : '';
+    const filtros = [tipo, status, `%${busca}%`, ambiente(), pagamento];
+    const where = `
+      ($1 = '' OR tipo = $1 OR (tipo = 'misto' AND $1 IN ('np','personalizada')))
+      AND pagamento_status IN ('pago','aprovado')
+      AND (pagamento_ambiente = 'simulado' OR (pagamento_ambiente = $4 AND stripe_expira_em IS NOT NULL))
+      AND NOT EXISTS (
+        SELECT 1 FROM solicitacoes_reembolso s
+        WHERE s.pedido_id = pedidos.id
+        AND s.status IN ('processando','falha')
+      )
+      AND producao_status NOT IN ('enviado','entregue','cancelado')
+      AND ($2 = '' OR producao_status = $2)
+      AND ($3 = '%%' OR numero ILIKE $3 OR cliente_nome ILIKE $3)
+      AND ($5 = '' OR pagamento_status = $5)`;
     const total = await pool.query(`SELECT COUNT(*)::int AS total FROM pedidos WHERE ${where}`, filtros);
-    const resultado = await pool.query(`SELECT * FROM pedidos WHERE ${where}
-      ORDER BY criado_em ASC, id ASC LIMIT 20 OFFSET $5`, [...filtros, (pagina - 1) * 20]);
+    const resultado = await pool.query(`SELECT * FROM pedidos WHERE ${where} ORDER BY criado_em ASC, id ASC LIMIT 20 OFFSET $6`, [...filtros, (pagina - 1) * 20]);
     res.render('admin/pedidos', {
-      pedidos: resultado.rows.map(apresentarPedido), tipo, status, busca, pagina, rotulos,
-      paginas: Math.max(1, Math.ceil(total.rows[0].total / 20)), moeda
+      pedidos: resultado.rows.map(apresentarPedido),
+      tipo,
+      status,
+      busca,
+      pagina,
+      rotulos,
+      pagamento,
+      paginas: Math.max(1, Math.ceil(total.rows[0].total / 20)),
+      moeda
     });
-  } catch (erro) { next(erro); }
+  } catch (erro) {
+    next(erro);
+  }
 });
 
 router.post('/admin/pedidos/:id/status', csrf, async (req, res, next) => {
@@ -659,7 +717,7 @@ router.post('/admin/pedidos/:id/status', csrf, async (req, res, next) => {
     await transacao(async c => {
       const p = (await c.query('SELECT * FROM pedidos WHERE id=$1 FOR UPDATE',[id])).rows[0];
       const falha = msg => { throw Object.assign(new Error(msg),{publico:true,code:409}); };
-      if (!p || p.pagamento_ambiente !== ambiente() || !['pago','aprovado'].includes(p.pagamento_status) || ['enviado','entregue','cancelado'].includes(p.producao_status)) falha('Pedido indisponível para alteração.');
+      if (!p || !(p.pagamento_ambiente==='simulado'||(p.pagamento_ambiente==='teste'&&p.stripe_expira_em)) || !['pago','aprovado'].includes(p.pagamento_status) || ['enviado','entregue','cancelado'].includes(p.producao_status)) falha('Pedido indisponível para alteração.');
       if ((await c.query("SELECT 1 FROM solicitacoes_reembolso WHERE pedido_id=$1 AND status IN ('pendente','aprovado','processando','falha')",[id])).rowCount) falha('Existe uma solicitação de reembolso em andamento.');
       const grupos=gruposPedido(p);
       if(req.body.confirmar_envio==='sim') {
@@ -693,17 +751,11 @@ router.get('/admin/entregas', async (req, res, next) => {
 
 router.post('/admin/entregas/:id/entregue', csrf, async (req, res, next) => {
   try {
-    const pool = (await import('../config/database.js')).default;
     const id = numero(req.params.id);
     if (!id) return res.sendStatus(400);
-    const entregue = await pool.query(`UPDATE pedidos SET producao_status = 'entregue', etapa_producao = CASE WHEN tipo='personalizada' THEN 5 ELSE 4 END, entregue_em = NOW(),
-      entrega_confirmada_por = 'administrador'
-      WHERE id = $1 AND producao_status = 'enviado' RETURNING numero`, [id]);
-    if (entregue.rowCount) {
-      await registrarAuditoria(
-        req.usuario.id, 'Entrega confirmada', 'pedidos', id,
-        `Entrega confirmada para o pedido ${entregue.rows[0].numero}.`
-      );
+    const entregue = await transacao(c => confirmarEntrega(c, { id, origem: 'administrador' }));
+    if (entregue) {
+      await registrarAuditoria(req.usuario.id, 'Entrega confirmada', 'pedidos', id, `Entrega confirmada para o pedido ${entregue.numero}.`);
     }
     res.redirect('/admin/entregas?aba=historico');
   } catch (erro) { next(erro); }
@@ -763,12 +815,12 @@ router.get('/admin/bonecas', async (req, res) => {
   }
 });
 
-// Cadastro geral de opções, compartilhado pelos formulários de criação e edição.
+
 router.post('/admin/bonecas/caracteristicas/criar', csrf, async (req,res) => {
   let opcao;
   try { opcao=validarOpcao(req.body); } catch(e) { return res.status(400).json({erro:e.message}); }
   try { return res.json(await criarOpcao(pool,opcao)); }
-  catch(e) { console.error('Erro ao cadastrar característica:',e); return res.status(500).json({erro:'Não foi possível cadastrar a característica. Confira a migração do banco.'}); }
+  catch(e) { console.error(e); return res.status(500).json({erro:'Erro interno.'}); }
 });
 router.post('/admin/bonecas/caracteristicas/excluir', csrf, async (req,res) => {
   let opcao;
@@ -777,18 +829,8 @@ router.post('/admin/bonecas/caracteristicas/excluir', csrf, async (req,res) => {
     await excluirOpcao(pool,opcao);
     return res.json({ok:true});
   } catch(e) {
-    console.error('Erro ao excluir característica:',e);
-    const motivos = {
-      '42501':'O usuário do PostgreSQL não tem permissão para atualizar as bonecas ou excluir a característica.',
-      '42703':'Falta uma coluna necessária no banco. Confira config/migrations.sql.',
-      '42P01':'Falta uma tabela necessária no banco. Confira config/migrations.sql.',
-      '42883':'Falta uma função SQL necessária no banco. Confira config/migrations.sql e a versão do PostgreSQL.',
-      '23502':'O banco possui uma restrição que impede deixar a característica vazia.',
-      '23503':'Existe uma restrição de integridade no banco que impede a exclusão.',
-      '23514':'Uma restrição do banco impede atualizar a característica.',
-      '40P01':'Houve um conflito de acesso ao banco. Tente novamente.'
-    };
-    return res.status(500).json({erro:motivos[e.code] || 'Não foi possível excluir a característica. Consulte o terminal do servidor para identificar o erro.', ...(e.code ? {codigo:e.code} : {})});
+    console.error(e);
+    return res.status(500).json({erro:'Erro interno.'});
   }
 });
 
@@ -834,7 +876,7 @@ router.post('/admin/bonecas/:id/editar', upload.single('imagem'), csrf, async (r
   }
 });
 
-// Acesso administrativo garantido pelo middleware /admin acima.
+
 router.post('/admin/bonecas/:id/visibilidade', csrf, async (req, res) => {
   const json = req.accepts(['html', 'json']) === 'json';
   const falhar = (codigo, mensagem) => json ? res.status(codigo).json({ erro: mensagem }) : res.status(codigo).send(mensagem);
@@ -850,8 +892,8 @@ router.post('/admin/bonecas/:id/visibilidade', csrf, async (req, res) => {
     if (json) return res.json({ id: boneca.id, ativo: boneca.ativo });
     return res.redirect(303, '/admin/bonecas?msg=' + (boneca.ativo ? 'exibida' : 'ocultada'));
   } catch (falha) {
-    console.error('Erro ao atualizar visibilidade:', falha);
-    return falhar(500, 'Não foi possível atualizar a visibilidade.');
+    console.error(falha);
+    return falhar(500, 'Erro interno.');
   }
 });
 
@@ -879,7 +921,7 @@ router.get('/admin/itens', armarioController.exibirArmario);
 
 router.get('/admin/armario', (req, res) => res.redirect('/armario'));
 
-// Consulta dos dados atuais do produto para inclusão no carrinho.
+
 router.get('/api/bonecas/:id', async (req, res) => {
   try {
     const id = numero(req.params.id);
@@ -907,13 +949,8 @@ router.use((falha, req, res, next) => {
     return res.status(400).send('Envie apenas PNG, JPG, JPEG, WEBP ou GIF (até 3 MB).');
   }
 
-  // Outros erros devem seguir para o tratamento normal do Express.
-  console.error('Erro na rota da loja:', falha);
-  if (falha.code === '42P01' || falha.code === '42703') {
-    return res.status(500).send(
-      'O banco de dados precisa ser atualizado. Execute config/migrations.sql no PostgreSQL.'
-    );
-  }
+
+  console.error(falha);
   return next(falha);
 });
 

@@ -9,6 +9,7 @@
       <% if(item.categoria || item.subcategoria) { %><small><%= [item.categoria,item.subcategoria].filter(Boolean).join(' / ') %></small><% } %>
       <% if(item.descricao) { %><small><%= item.descricao %></small><% } %>
       <small>Quantidade: <%= qtd %> · Unitário: <%= moeda(item.preco_unitario ?? Number(item.preco)/qtd) %></small>
+      <% if (item.cilios_ocultos) { %><small>Sem cílios</small><% } %>
       <%- include('coresPedido', { cores:item.cores }) %>
     </div>
     <strong><%= moeda(item.preco) %></strong>

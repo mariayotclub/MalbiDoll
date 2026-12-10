@@ -1,8 +1,10 @@
 import { movimentarEstoque } from './estoqueService.js';
 import pool from '../config/database.js';
+import { mensagemReembolso } from './emailReembolsoService.js';
+export { mensagemReembolso } from './emailReembolsoService.js';
 
-// Ambiente exclusivamente demonstrativo. Nenhum dado bancário é solicitado.
-export const ambiente = () => 'simulado';
+
+export const ambiente = () => 'teste';
 export const metodosSimulados = Object.freeze(['pix', 'cartao', 'boleto']);
 export const metodoValido = metodo => metodosSimulados.includes(metodo);
 export async function transacao(fn) {
@@ -12,7 +14,7 @@ export async function transacao(fn) {
 }
 export const erroCliente = (msg, code = 409) => Object.assign(new Error(msg), {publico: true, code});
 
-// Chamado dentro da transação que cria o pedido. A venda só é efetivada uma vez.
+
 export async function confirmarSimulacao(c, pedidoId, itens, tipo, total) {
   if (tipo === 'np' || tipo === 'misto') {
     const prontas = tipo === 'misto' ? itens.filter(i=>i.tipo==='np') : itens;
@@ -23,22 +25,18 @@ export async function confirmarSimulacao(c, pedidoId, itens, tipo, total) {
   await c.query("INSERT INTO pagamento_historico(pedido_id,status_anterior,status_novo,valor,observacao) VALUES($1,'aguardando','pago',$2,'Pagamento simulado: nenhum valor foi cobrado')", [pedidoId,total]);
 }
 
-export async function mensagemReembolso(c,id,msg) {
-  await c.query('INSERT INTO atendimento_mensagens(atendimento_id,autor_id,mensagem) SELECT id,NULL,$2 FROM atendimentos WHERE reembolso_id=$1',[id,msg]);
-  await c.query('UPDATE atendimentos SET atualizado_em=now() WHERE reembolso_id=$1',[id]);
-}
-
-// Estorno financeiro fictício. Não presume que um produto físico foi devolvido.
 export async function reembolsar(id,admin) {
+  const p=(await pool.query('SELECT p.pagamento_ambiente,p.stripe_expira_em FROM pedidos p JOIN solicitacoes_reembolso s ON s.pedido_id=p.id WHERE s.id=$1',[id])).rows[0];
+  if(p?.pagamento_ambiente==='teste' && p.stripe_expira_em) return (await import('./stripeService.js')).iniciarReembolsoStripe(id,admin);
   return transacao(async c => {
     const inicial = (await c.query('SELECT pedido_id FROM solicitacoes_reembolso WHERE id=$1',[id])).rows[0];
     if (!inicial) throw erroCliente('Solicitação não disponível.');
     const p = (await c.query('SELECT * FROM pedidos WHERE id=$1 FOR UPDATE',[inicial.pedido_id])).rows[0];
     const s = (await c.query('SELECT * FROM solicitacoes_reembolso WHERE id=$1 FOR UPDATE',[id])).rows[0];
-    if (!p || !s || s.status !== 'pendente' || p.pagamento_ambiente !== ambiente() || !['pago','aprovado'].includes(p.pagamento_status)) throw erroCliente('Solicitação não elegível para reembolso simulado.');
+    if (!p || !s || s.status !== 'pendente' || p.pagamento_ambiente !== 'simulado' || !['pago','aprovado'].includes(p.pagamento_status)) throw erroCliente('Solicitação não elegível para reembolso.');
     await c.query("UPDATE solicitacoes_reembolso SET status='concluido',analisado_em=now() WHERE id=$1",[id]);
     await c.query("UPDATE pedidos SET pagamento_status='reembolsado' WHERE id=$1",[p.id]);
     await c.query("INSERT INTO pagamento_historico(pedido_id,status_anterior,status_novo,valor,administrador_id,observacao) VALUES($1,$2,'reembolsado',$3,$4,'Reembolso simulado: nenhum valor foi estornado')",[p.id,p.pagamento_status,p.total,admin]);
-    await mensagemReembolso(c,id,'Sua solicitação foi aprovada. O reembolso simulado foi concluído. Nenhum valor real foi estornado.');
+    await mensagemReembolso(c,id,'Sua solicitação foi aprovada e encerrada.');
   });
 }

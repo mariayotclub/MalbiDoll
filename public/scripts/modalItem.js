@@ -1,10 +1,8 @@
 document.addEventListener('DOMContentLoaded', () => {
-  // Recupera a variável global de categorias injetada pelo EJS no HTML
+
   const categoriasData = window.categoriasData || [];
 
-  // ==========================================
-  // ELEMENTOS DO MODAL DE CADASTRO
-  // ==========================================
+
   const modal = document.getElementById('modalItem');
   const btnFecharModal = document.getElementById('btnFecharModal');
   const categoriaSelect = document.getElementById('categoria_select');
@@ -12,9 +10,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const tamanhoSelect = document.getElementById('tamanho_corpo_id');
   const grupoTamanho = document.getElementById('grupo_tamanho_corpo');
 
-  // ==========================================
-  // ELEMENTOS DO MODAL DE EDIÇÃO
-  // ==========================================
+
   const modalEditar = document.getElementById("modalEditarItem");
   const btnFecharModalEditar = document.getElementById("btnFecharModalEditar");
   const formEditar = document.getElementById("formEditarItem");
@@ -28,10 +24,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const editInputPreco = document.getElementById("edit_preco");
   const editInputZIndex = document.getElementById("edit_z_index");
 
-  // ==========================================
-  // FUNÇÃO GENÉRICA PARA PREENCHER SUBCATEGORIAS
-  // ==========================================
-  // Agora recebe qual "select" vai ser atualizado (o de cadastro ou o de edição)
+
   function atualizarSubcategorias(categoriaId, selectElement, subcategoriaSelecionadaId = null) {
     if (!selectElement) return;
 
@@ -66,9 +59,7 @@ document.addEventListener('DOMContentLoaded', () => {
   atualizarTamanhoCorpo(categoriaSelect?.value, grupoTamanho, tamanhoSelect);
   atualizarTamanhoCorpo(editCategoriaSelect?.value, editGrupoTamanho, editTamanhoSelect);
 
-  // ==========================================
-  // LÓGICA DO MODAL DE CADASTRO
-  // ==========================================
+
   if (categoriaSelect) {
     categoriaSelect.addEventListener('change', (e) => {
       atualizarSubcategorias(e.target.value, subcategoriaSelect);
@@ -76,7 +67,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // Abrir Modal de Cadastro
+
   document.querySelectorAll('.btn-abrir-modal').forEach(button => {
     button.addEventListener('click', () => {
       const catId = button.getAttribute('data-categoria-id');
@@ -105,9 +96,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // ==========================================
-  // LÓGICA DO MODAL DE EDIÇÃO
-  // ==========================================
+
   if (editCategoriaSelect) {
     editCategoriaSelect.addEventListener("change", (e) => {
       atualizarSubcategorias(e.target.value, editSubcategoriaSelect);
@@ -115,11 +104,11 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // Abrir Modal de Edição e preencher dados
+
   document.addEventListener('click', function (evento) {
     const botao = evento.target.closest('.btn-abrir-modal-editar');
     if (!botao) return;
-    // Busca os dados nos atributos data-* do botão clicado
+
     const id = botao.getAttribute("data-id");
     const nome = botao.getAttribute("data-nome");
     const preco = botao.getAttribute("data-preco");
@@ -128,18 +117,18 @@ document.addEventListener('DOMContentLoaded', () => {
     const catId = botao.getAttribute("data-cat");
     const subcatId = botao.getAttribute("data-subcat");
 
-    // Define a rota do formulário com o ID dinâmico
+
     if (formEditar) {
       formEditar.action = `/armario/item/editar/${id}`;
     }
 
-    // Preenche os campos de texto
+
     if (editInputNome) editInputNome.value = nome;
     if (editInputPreco) editInputPreco.value = preco;
     if (editInputDescricao) editInputDescricao.value = descricao;
     if (editInputZIndex) editInputZIndex.value = zindex;
 
-    // Define a categoria e carrega as subcategorias corretas
+
     if (editCategoriaSelect && catId) {
       editCategoriaSelect.value = catId;
       atualizarSubcategorias(catId, editSubcategoriaSelect, subcatId);
@@ -157,7 +146,7 @@ document.addEventListener('DOMContentLoaded', () => {
       detail: { cores: botao.dataset.cores || "[]" }
     }));
 
-    // Exibe o modal de edição
+
     if (modalEditar) modalEditar.style.display = "flex";
   });
 
@@ -167,9 +156,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // ==========================================
-  // FECHAR MODAIS AO CLICAR NO FUNDO ESCURO
-  // ==========================================
+
   window.addEventListener('click', (e) => {
     if (e.target === modal) {
       modal.style.display = 'none';

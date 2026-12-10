@@ -1,8 +1,3 @@
--- Malbi Doll - migracoes consolidadas do banco existente.
--- Pre-requisito: estrutura base (itens, categoria e subcategoria) ja instalada.
--- Execute com um usuario proprietario das tabelas ou com privilegios suficientes.
--- psql: use -v ON_ERROR_STOP=1. As alteracoes sao agrupadas em uma transacao.
--- Operacoes manuais (corpo padrao e promocao de administrador) nao sao executadas.
 
 BEGIN;
 
@@ -29,21 +24,9 @@ FROM itens i JOIN subcategoria s ON s.id = i.subcategoria_id
 JOIN categoria c ON c.id = s.categoria_id
 WHERE c.nome = 'Corpo' ORDER BY i.id;
 
--- Exemplo manual (nao executado pela migracao): trocar o corpo padrao.
--- Substitua x pelo ID desejado antes de executar separadamente.
--- BEGIN;
--- UPDATE itens SET padrao = FALSE WHERE padrao = TRUE;
--- UPDATE itens SET padrao = TRUE
--- WHERE id = x
--- AND subcategoria_id IN (
---     SELECT s.id FROM subcategoria s JOIN categoria c ON c.id = s.categoria_id
---     WHERE c.nome = 'Corpo'
--- );
--- COMMIT;
 
 ALTER TABLE itens ADD COLUMN IF NOT EXISTS pontos_referencia JSONB NOT NULL DEFAULT '{}'::jsonb;
 
--- Execute uma vez no banco existente, sem apagar itens.
 CREATE TABLE IF NOT EXISTS tamanhos_corpo (
  id SERIAL PRIMARY KEY,
  nome VARCHAR(30) NOT NULL UNIQUE,
@@ -53,11 +36,7 @@ INSERT INTO tamanhos_corpo(nome,ordem) VALUES ('P',1),('M',2),('G',3)
 ON CONFLICT(nome) DO NOTHING;
 ALTER TABLE itens ADD COLUMN IF NOT EXISTS tamanho_corpo_id INTEGER REFERENCES tamanhos_corpo(id);
 CREATE INDEX IF NOT EXISTS itens_tamanho_corpo_idx ON itens(tamanho_corpo_id);
--- Os corpos antigos permanecem sem tamanho até serem editados.
--- Para criar outros tamanhos futuramente:
--- INSERT INTO tamanhos_corpo(nome, ordem) VALUES ('GG',4);
 
--- Execute UMA vez no banco existente (não apaga dados).
 CREATE TABLE IF NOT EXISTS bonecas_np (
  id SERIAL PRIMARY KEY,
  nome VARCHAR(120) NOT NULL,
@@ -78,7 +57,6 @@ CREATE TABLE IF NOT EXISTS avaliacoes_np (
 );
 CREATE INDEX IF NOT EXISTS avaliacoes_np_boneca_idx ON avaliacoes_np (boneca_id, criado_em DESC);
 
--- Executar uma vez no PostgreSQL. Não exclui avaliações anteriores.
 CREATE TABLE IF NOT EXISTS usuarios (
  id SERIAL PRIMARY KEY, nome VARCHAR(100) NOT NULL, email VARCHAR(255) NOT NULL UNIQUE,
  senha_hash TEXT NOT NULL, tipo VARCHAR(20) NOT NULL DEFAULT 'cliente' CHECK (tipo IN ('cliente','admin')),
@@ -90,7 +68,6 @@ CREATE TABLE IF NOT EXISTS recuperacoes_senha (
 );
 ALTER TABLE avaliacoes_np ADD COLUMN IF NOT EXISTS usuario_id INTEGER REFERENCES usuarios(id) ON DELETE SET NULL;
 CREATE INDEX IF NOT EXISTS avaliacoes_usuario_idx ON avaliacoes_np(usuario_id);
--- Avaliações antigas continuam com nome e foto originais; novas são vinculadas à conta.
 
 CREATE TABLE IF NOT EXISTS "session" (
     "sid" VARCHAR NOT NULL PRIMARY KEY,
@@ -101,7 +78,6 @@ CREATE TABLE IF NOT EXISTS "session" (
 CREATE INDEX IF NOT EXISTS "IDX_session_expire"
 ON "session" ("expire");
 
--- Execute uma vez no banco MalbiDoll, sem apagar dados existentes.
 ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS apelido VARCHAR(40);
 CREATE TABLE IF NOT EXISTS usuario_enderecos (
  id SERIAL PRIMARY KEY,
@@ -119,12 +95,9 @@ CREATE TABLE IF NOT EXISTS usuario_enderecos (
 );
 CREATE INDEX IF NOT EXISTS idx_usuario_enderecos_usuario ON usuario_enderecos(usuario_id);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_endereco_principal_unico ON usuario_enderecos(usuario_id) WHERE principal;
--- Se o usuário da aplicação não for dono das tabelas, conceda SELECT/INSERT/UPDATE/DELETE
--- em usuario_enderecos e SELECT/UPDATE em usuarios, além de USAGE na sequência.
 
 ALTER TABLE itens ADD COLUMN IF NOT EXISTS cores JSONB NOT NULL DEFAULT '[]'::jsonb;
 
--- Execute uma vez no PostgreSQL, preservando os dados atuais.
 CREATE TABLE IF NOT EXISTS favoritos_np (
     usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
     boneca_id INTEGER NOT NULL REFERENCES bonecas_np(id) ON DELETE CASCADE,
@@ -135,12 +108,8 @@ CREATE INDEX IF NOT EXISTS favoritos_np_boneca_idx ON favoritos_np(boneca_id);
 ALTER TABLE avaliacoes_np
     ADD COLUMN IF NOT EXISTS usuario_id INTEGER REFERENCES usuarios(id) ON DELETE SET NULL;
 CREATE INDEX IF NOT EXISTS avaliacoes_usuario_idx ON avaliacoes_np(usuario_id);
--- Promova uma conta existente manualmente, substituindo o e-mail:
--- UPDATE usuarios SET tipo = 'admin' WHERE email = 'email-do-administrador@exemplo.com';
 
--- Promocao de administrador deve ser feita manualmente, quando autorizada.
 
--- Pedidos persistentes e itens congelados no momento da compra.
 CREATE TABLE IF NOT EXISTS pedidos (
     id BIGSERIAL PRIMARY KEY,
     numero TEXT NOT NULL UNIQUE,
@@ -156,15 +125,12 @@ CREATE TABLE IF NOT EXISTS pedidos (
     pagamento_metodo TEXT NOT NULL,
     pagamento_status TEXT NOT NULL DEFAULT 'aguardando',
     producao_status TEXT NOT NULL DEFAULT 'aguardando',
-    mercado_pago_preferencia_id TEXT,
-    mercado_pago_pagamento_id TEXT UNIQUE,
     pago_em TIMESTAMPTZ,
     criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS pedidos_tipo_data_idx ON pedidos(tipo, criado_em ASC, id ASC);
 CREATE INDEX IF NOT EXISTS pedidos_usuario_idx ON pedidos(usuario_id);
 
--- Progresso sequencial e datas de envio e entrega.
 
 ALTER TABLE pedidos
 ADD COLUMN IF NOT EXISTS etapa_producao INTEGER NOT NULL DEFAULT 0;
@@ -175,7 +141,6 @@ ADD COLUMN IF NOT EXISTS enviado_em TIMESTAMPTZ;
 ALTER TABLE pedidos
 ADD COLUMN IF NOT EXISTS entregue_em TIMESTAMPTZ;
 
--- Atualiza os pedidos já existentes.
 
 UPDATE pedidos
 SET etapa_producao = CASE
@@ -219,7 +184,6 @@ CREATE TABLE IF NOT EXISTS solicitacoes_reembolso (
 );
 CREATE INDEX IF NOT EXISTS solicitacoes_reembolso_status_idx ON solicitacoes_reembolso(status, criado_em DESC);
 
--- Moderação de contas e denúncias de avaliações.
 ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS bloqueado_em TIMESTAMPTZ;
 ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS bloqueio_motivo VARCHAR(100);
 ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS bloqueio_detalhes VARCHAR(200);
@@ -241,21 +205,6 @@ CREATE INDEX IF NOT EXISTS denuncias_denunciante_idx ON denuncias_avaliacoes(den
 ALTER TABLE avaliacoes_np ADD COLUMN IF NOT EXISTS resposta_admin VARCHAR(2000);
 ALTER TABLE avaliacoes_np ADD COLUMN IF NOT EXISTS resposta_em TIMESTAMPTZ;
 
-CREATE TABLE IF NOT EXISTS atendimentos (
- id BIGSERIAL PRIMARY KEY, usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
- assunto VARCHAR(100) NOT NULL, pedido_id BIGINT NULL REFERENCES pedidos(id) ON DELETE SET NULL,
- status VARCHAR(24) NOT NULL DEFAULT 'aberto' CHECK(status IN ('aberto','em_andamento','aguardando_cliente','resolvido')),
- criado_em TIMESTAMPTZ NOT NULL DEFAULT now(), atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-CREATE TABLE IF NOT EXISTS atendimento_mensagens (
- id BIGSERIAL PRIMARY KEY, atendimento_id BIGINT NOT NULL REFERENCES atendimentos(id) ON DELETE CASCADE,
- autor_id INTEGER NOT NULL REFERENCES usuarios(id), mensagem VARCHAR(3000) NOT NULL,
- lida_em TIMESTAMPTZ, criado_em TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-CREATE INDEX IF NOT EXISTS idx_atendimento_usuario ON atendimentos(usuario_id, atualizado_em DESC);
-CREATE INDEX IF NOT EXISTS idx_atendimento_mensagens ON atendimento_mensagens(atendimento_id, id);
-
--- Atividades administrativas para o resumo de auditoria no Dashboard.
 CREATE TABLE IF NOT EXISTS auditoria_admin (
   id BIGSERIAL PRIMARY KEY,
   administrador_id INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,
@@ -268,35 +217,9 @@ CREATE TABLE IF NOT EXISTS auditoria_admin (
 CREATE INDEX IF NOT EXISTS auditoria_admin_data_idx
   ON auditoria_admin (criado_em DESC, id DESC);
 
-CREATE TABLE IF NOT EXISTS atendimento_excecoes (
-  usuario_id INTEGER PRIMARY KEY REFERENCES usuarios(id) ON DELETE CASCADE,
-  sem_limites BOOLEAN NOT NULL DEFAULT FALSE,
-  bloqueado_ate TIMESTAMPTZ
-);
-
--- Conversas vinculadas a solicitações de reembolso e anexos privados.
-ALTER TABLE atendimentos ADD COLUMN IF NOT EXISTS tipo VARCHAR(20) NOT NULL DEFAULT 'geral';
-ALTER TABLE atendimentos ADD COLUMN IF NOT EXISTS reembolso_id BIGINT UNIQUE REFERENCES solicitacoes_reembolso(id) ON DELETE SET NULL;
-CREATE TABLE IF NOT EXISTS atendimento_anexos (
-  id BIGSERIAL PRIMARY KEY,
-  mensagem_id BIGINT NOT NULL REFERENCES atendimento_mensagens(id) ON DELETE CASCADE,
-  nome_arquivo TEXT NOT NULL,
-  nome_original VARCHAR(180) NOT NULL,
-  mime VARCHAR(20) NOT NULL,
-  criado_em TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-CREATE INDEX IF NOT EXISTS idx_atendimento_anexos_mensagem ON atendimento_anexos(mensagem_id);
-
-ALTER TABLE atendimento_mensagens ALTER COLUMN autor_id DROP NOT NULL;
 ALTER TABLE solicitacoes_reembolso ALTER COLUMN detalhes TYPE VARCHAR(3000);
 
 
-ALTER TABLE atendimentos ADD COLUMN IF NOT EXISTS oculto_cliente BOOLEAN NOT NULL DEFAULT false;
-ALTER TABLE atendimento_anexos ADD COLUMN IF NOT EXISTS conteudo BYTEA;
--- A restricao de status de reembolso e atualizada no bloco financeiro ao final.
-
-
--- Características do catálogo de bonecas prontas
 ALTER TABLE bonecas_np
   ADD COLUMN IF NOT EXISTS cor_pele VARCHAR(80),
   ADD COLUMN IF NOT EXISTS cor_cabelo VARCHAR(80),
@@ -346,39 +269,14 @@ DO $$ DECLARE b record; BEGIN
  UPDATE bonecas_np SET cor_pele=cor_pele WHERE id=b.id;
  END LOOP;
 END $$;
--- Estrutura financeira histórica: preservada para compatibilidade com registros anteriores.
--- Novos pedidos usam pagamento_ambiente=simulado; nenhuma integração externa é executada.
--- Requer as tabelas das migracoes anteriores: pedidos, usuarios, bonecas_np,
--- solicitacoes_reembolso e pagamento_historico. Nao recria nem apaga dados.
 ALTER TABLE bonecas_np ADD COLUMN IF NOT EXISTS estoque INTEGER CHECK (estoque >= 0);
-ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS mercado_pago_pagamento_id TEXT UNIQUE;
 ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS pago_em TIMESTAMPTZ;
 ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS pagamento_ambiente TEXT NOT NULL DEFAULT 'legado';
 ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS checkout_chave UUID UNIQUE;
 ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS estoque_reservado BOOLEAN NOT NULL DEFAULT false;
-CREATE TABLE IF NOT EXISTS pagamentos (
- id UUID PRIMARY KEY, pedido_id BIGINT NOT NULL REFERENCES pedidos(id) ON DELETE RESTRICT,
- ambiente TEXT NOT NULL CHECK (ambiente IN ('teste','producao')),
- gateway_id TEXT UNIQUE, status TEXT NOT NULL DEFAULT 'criando', status_gateway TEXT,
- metodo TEXT, valor NUMERIC(10,2) NOT NULL CHECK (valor > 0), taxa NUMERIC(10,2), valor_liquido NUMERIC(10,2),
- criado_em TIMESTAMPTZ NOT NULL DEFAULT now(), atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now(), aprovado_em TIMESTAMPTZ,
- gateway_atualizado_em TIMESTAMPTZ
-);
-CREATE INDEX IF NOT EXISTS pagamentos_pedido_idx ON pagamentos(pedido_id, criado_em DESC);
-CREATE UNIQUE INDEX IF NOT EXISTS pagamentos_ativos_idx ON pagamentos(pedido_id) WHERE status NOT IN ('recusado','cancelado','expirado');
-CREATE TABLE IF NOT EXISTS reembolsos_financeiros (
- id UUID PRIMARY KEY, solicitacao_id BIGINT NOT NULL UNIQUE REFERENCES solicitacoes_reembolso(id) ON DELETE RESTRICT,
- pagamento_id UUID NOT NULL REFERENCES pagamentos(id) ON DELETE RESTRICT,
- administrador_id INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,
- gateway_id TEXT UNIQUE, valor NUMERIC(10,2) NOT NULL CHECK (valor > 0),
- status TEXT NOT NULL DEFAULT 'processando', criado_em TIMESTAMPTZ NOT NULL DEFAULT now(), concluido_em TIMESTAMPTZ
-);
-ALTER TABLE pagamento_historico ADD COLUMN IF NOT EXISTS pagamento_id UUID REFERENCES pagamentos(id) ON DELETE RESTRICT;
 ALTER TABLE solicitacoes_reembolso DROP CONSTRAINT IF EXISTS solicitacoes_reembolso_status_check;
 ALTER TABLE solicitacoes_reembolso ADD CONSTRAINT solicitacoes_reembolso_status_check CHECK (status IN ('pendente','aprovado','recusado','cancelado','processando','falha','concluido'));
 
--- Controle de estoque: a coluna estoque continua sendo o saldo livre.
--- A migração recupera reservas anteriores, sem descontar vendas novamente.
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='bonecas_np' AND column_name='estoque_reservado') THEN
@@ -413,11 +311,9 @@ BEGIN
 END $$;
 DROP TRIGGER IF EXISTS trg_movimentacao_estoque ON bonecas_np;
 CREATE TRIGGER trg_movimentacao_estoque AFTER INSERT OR UPDATE OF estoque, estoque_reservado ON bonecas_np FOR EACH ROW EXECUTE FUNCTION registrar_movimentacao_estoque();
--- Características livres de bonecas prontas, sem alterar os filtros tipados.
 ALTER TABLE bonecas_np ADD COLUMN IF NOT EXISTS caracteristicas_extras TEXT[] NOT NULL DEFAULT '{}';
 COMMIT;
 
--- Revisão geral: carrinho por conta, matérias-primas e bloqueio operacional permanente.
 BEGIN;
 CREATE TABLE IF NOT EXISTS carrinho_itens (
  usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
@@ -474,7 +370,6 @@ END $$;
 DROP TRIGGER IF EXISTS trg_padronizar_caracteristicas_categorizadas ON bonecas_np;
 CREATE TRIGGER trg_padronizar_caracteristicas_categorizadas BEFORE INSERT OR UPDATE OF caracteristicas_categorizadas ON bonecas_np FOR EACH ROW EXECUTE FUNCTION padronizar_caracteristicas_categorizadas();
 COMMIT;
--- Permissões das novas estruturas para o papel padrão da aplicação, quando existente.
 DO $$ BEGIN
  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='malbidoll') THEN
   GRANT SELECT, INSERT, UPDATE, DELETE ON carrinho_itens, materias_primas TO malbidoll;
@@ -482,11 +377,9 @@ DO $$ BEGIN
  END IF;
 END $$;
 
--- CRUD de opções de características de bonecas prontas (inclui opções extras).
 BEGIN;
 ALTER TABLE boneca_caracteristicas DROP CONSTRAINT IF EXISTS boneca_caracteristicas_campo_check;
 ALTER TABLE boneca_caracteristicas ADD CONSTRAINT boneca_caracteristicas_campo_check CHECK (campo IN ('cor_pele','cor_cabelo','cor_olhos','genero','tipo','tamanho','extra'));
--- Preserva opções de bonecas já cadastradas, inclusive depois de desmarcadas.
 DO $$ DECLARE opcao record; BEGIN
  FOR opcao IN
   SELECT 'extra'::text AS campo, unnest(caracteristicas_extras) AS valor FROM bonecas_np
@@ -504,17 +397,14 @@ DO $$ BEGIN
 END $$;
 COMMIT;
 
--- Fluxos independentes de preparação e envio único (inclui pedidos mistos).
 BEGIN;
 ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS etapas_itens JSONB NOT NULL DEFAULT '{}'::jsonb;
 ALTER TABLE pedidos DROP CONSTRAINT IF EXISTS pedidos_tipo_check;
 ALTER TABLE pedidos ADD CONSTRAINT pedidos_tipo_check CHECK (tipo IN ('np','personalizada','misto'));
--- Uma embalagem concluída no sistema anterior não comprova a emissão de nota fiscal.
 UPDATE pedidos SET producao_status = CASE WHEN tipo='np' THEN 'em_separacao' ELSE 'em_producao' END,
   etapa_producao = CASE WHEN tipo='np' THEN 1 ELSE 2 END
 WHERE producao_status IN ('separado','conferido','embalado','pronto','producao_finalizada')
    OR (tipo='personalizada' AND producao_status='em_producao' AND etapa_producao=1 AND etapas_itens='{}'::jsonb);
--- Imagens NP copiadas na compra, sem vínculo com a exclusão do produto original.
 CREATE TABLE IF NOT EXISTS pedido_imagens_np (
   pedido_id BIGINT NOT NULL REFERENCES pedidos(id) ON DELETE CASCADE,
   boneca_id INTEGER NOT NULL,
@@ -528,7 +418,6 @@ DO $$ BEGIN
 END $$;
 COMMIT;
 
--- Carrinho: configurações independentes de bonecas e peças avulsas.
 BEGIN;
 CREATE TABLE IF NOT EXISTS carrinho_personalizacoes (
  id SERIAL PRIMARY KEY,
@@ -545,3 +434,87 @@ DO $$ BEGIN
  END IF;
 END $$;
 COMMIT;
+
+BEGIN;
+ALTER TABLE avaliacoes_np ALTER COLUMN boneca_id DROP NOT NULL;
+ALTER TABLE avaliacoes_np ADD COLUMN IF NOT EXISTS pedido_id BIGINT REFERENCES pedidos(id) ON DELETE SET NULL;
+ALTER TABLE avaliacoes_np ADD COLUMN IF NOT EXISTS item_chave TEXT;
+ALTER TABLE avaliacoes_np ADD COLUMN IF NOT EXISTS produto_nome TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS avaliacoes_pedido_item_idx ON avaliacoes_np(pedido_id,item_chave);
+COMMIT;
+
+ALTER TABLE pedidos
+ADD COLUMN IF NOT EXISTS stripe_session_id TEXT UNIQUE;
+
+ALTER TABLE pedidos
+ADD COLUMN IF NOT EXISTS stripe_payment_intent_id TEXT UNIQUE;
+
+ALTER TABLE pedidos
+ADD COLUMN IF NOT EXISTS stripe_expira_em TIMESTAMPTZ;
+
+CREATE TABLE IF NOT EXISTS stripe_eventos (
+    id TEXT PRIMARY KEY,
+    tipo TEXT NOT NULL,
+    recebido_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+BEGIN;
+ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS stripe_session_id TEXT;
+ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS stripe_payment_intent_id TEXT;
+ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS stripe_expira_em TIMESTAMPTZ;
+ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS stripe_carrinho JSONB NOT NULL DEFAULT '[]'::jsonb;
+CREATE UNIQUE INDEX IF NOT EXISTS pedidos_stripe_session_uidx ON pedidos(stripe_session_id) WHERE stripe_session_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS pedidos_stripe_intent_uidx ON pedidos(stripe_payment_intent_id) WHERE stripe_payment_intent_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS pedidos_stripe_pendente_usuario_uidx ON pedidos(usuario_id) WHERE pagamento_ambiente='teste' AND stripe_expira_em IS NOT NULL AND pagamento_status IN ('aguardando','pendente');
+ALTER TABLE solicitacoes_reembolso ADD COLUMN IF NOT EXISTS stripe_refund_id TEXT;
+ALTER TABLE solicitacoes_reembolso ADD COLUMN IF NOT EXISTS stripe_admin_id INTEGER REFERENCES usuarios(id) ON DELETE SET NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS reembolsos_stripe_uidx ON solicitacoes_reembolso(stripe_refund_id) WHERE stripe_refund_id IS NOT NULL;
+CREATE TABLE IF NOT EXISTS stripe_eventos (
+  id TEXT PRIMARY KEY,
+  tipo TEXT NOT NULL,
+  recebido_em TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+DO $$ BEGIN
+ IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='malbidoll') THEN
+  GRANT SELECT, INSERT ON stripe_eventos TO malbidoll;
+ END IF;
+END $$;
+COMMIT;
+
+ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS nome_completo VARCHAR(100);
+ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS versao_sessao INTEGER NOT NULL DEFAULT 0;
+
+ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS frete_cotacao JSONB;
+
+CREATE TABLE IF NOT EXISTS emails_entrega (
+    pedido_id BIGINT PRIMARY KEY REFERENCES pedidos(id) ON DELETE CASCADE,
+    criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    enviado_em TIMESTAMPTZ,
+    tentativas INTEGER NOT NULL DEFAULT 0,
+    proxima_tentativa_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    reservado_ate TIMESTAMPTZ,
+    reserva_token UUID,
+    ultimo_erro TEXT
+);
+CREATE INDEX IF NOT EXISTS emails_entrega_pendentes_idx
+ON emails_entrega (proxima_tentativa_em, pedido_id) WHERE enviado_em IS NULL;
+
+CREATE TABLE IF NOT EXISTS emails_reembolso (
+    id BIGSERIAL PRIMARY KEY,
+    solicitacao_id BIGINT NOT NULL REFERENCES solicitacoes_reembolso(id) ON DELETE CASCADE,
+    mensagem TEXT NOT NULL,
+    criado_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+    enviado_em TIMESTAMPTZ,
+    tentativas INTEGER NOT NULL DEFAULT 0,
+    proxima_tentativa_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+    reservado_ate TIMESTAMPTZ,
+    reserva_token UUID,
+    ultimo_erro TEXT
+);
+CREATE INDEX IF NOT EXISTS emails_reembolso_pendentes_idx
+ON emails_reembolso (proxima_tentativa_em, id) WHERE enviado_em IS NULL;
+DO $$ BEGIN
+ IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='malbidoll') THEN
+  GRANT SELECT, INSERT, UPDATE ON emails_reembolso TO malbidoll;
+  GRANT USAGE, SELECT ON SEQUENCE emails_reembolso_id_seq TO malbidoll;
+ END IF;
+END $$;

@@ -175,7 +175,7 @@ export function criarDeformacao(ancoras) {
   };
 }
 
-// Os pontos já armazenados no PostgreSQL são objetos indexados por nome.
+
 export function associarPontos(roupa = {}, corpo = {}) {
   return Object.entries(roupa || {})
     .filter(([nome, ponto]) => pontoValido(ponto) &&
@@ -192,8 +192,7 @@ export function lerViewBox(svg) {
   throw new Error('O SVG precisa de um viewBox ou dimensões numéricas.');
 }
 
-// Normaliza os comandos para coordenadas absolutas. Mantém os vértices,
-// os subcaminhos e as curvas refletidas de S e T durante a amostragem.
+
 export function segmentosPath(d) {
   const scanner = /\s*,?\s*([a-zA-Z]|[-+]?(?:\d*\.\d+|\d+\.?\d*)(?:[eE][-+]?\d+)?)/y;
   let pos = 0;
@@ -280,8 +279,7 @@ export function segmentosPath(d) {
   return segmentos;
 }
 
-// Compõe os transforms SVG de cada grupo em coordenadas da raiz, sem
-// depender da escala CSS, do tamanho da prévia ou de getScreenCTM em SVG aninhado.
+
 function matrizAteRaiz(elemento, raiz) {
   let resultado = new DOMMatrix();
   for (let atual = elemento; atual && atual !== raiz; atual = atual.parentElement) {
@@ -311,9 +309,7 @@ function formatar(ponto) {
 
 const DEFINICOES = 'defs, clipPath, mask, pattern, marker, symbol, filter';
 
-// Deforma em coordenadas da raiz da roupa e depois usa o viewBox do corpo.
-// O SVG deve estar montado no DOM. Nenhuma alteração é aplicada até que
-// todos os caminhos tenham sido calculados com sucesso.
+
 export function deformarRoupa(svg, corpo, pares) {
   if (pares.length < 3) throw new Error('São necessárias três âncoras correspondentes e não alinhadas.');
   const deformar = criarDeformacao(pares);
@@ -365,7 +361,7 @@ export function deformarRoupa(svg, corpo, pares) {
 
 export async function buscarPontos(id) {
   const resposta = await fetch(`/api/itens/${encodeURIComponent(id)}/pontos`);
-  if (!resposta.ok) throw new Error('Não foi possível carregar as âncoras.');
+  if (!resposta.ok) throw new Error('Erro interno.');
   const dados = await resposta.json();
   return dados.pontos_referencia || {};
 }
@@ -375,8 +371,7 @@ export function categoriaDeformavel(categoria) {
     .includes(String(categoria || '').trim().toLowerCase());
 }
 
-// A prévia administrativa recebe também arquivos locais ainda não validados
-// pelo servidor. Copia somente elementos e atributos vetoriais passivos.
+
 export function lerSvgParaPrevia(texto) {
   const doc = new DOMParser().parseFromString(texto, 'image/svg+xml');
   const raiz = doc.documentElement;

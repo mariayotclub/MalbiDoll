@@ -130,6 +130,7 @@
 }
 /*Modais de dados e senha usam a mesma aparência do modal de exclusão.*/
 #modalEditarDados:not([hidden]),
+#modalEditarNomeCompleto:not([hidden]),
 #modalAlterarSenha:not([hidden]),
 #modalEditarFoto:not([hidden]) {
   display: flex;
@@ -179,7 +180,6 @@
   text-align: center;
 }
 
-#modalConfirmarAtendimento:not([hidden]) {
-  display: flex;
-  z-index: 10000;
-}
+
+.confirmacao-form .confirmacao-erro { margin: 0; padding: 9px; border: 1px solid #b96969; border-radius: 8px; color: inherit; background: rgba(185, 105, 105, .15); }
+.confirmacao-form .confirmacao-erro[hidden] { display: none; }

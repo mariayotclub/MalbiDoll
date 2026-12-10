@@ -4,54 +4,43 @@ let subcatAtual = null;
 function trocarCat(botaoClick) {
   if (!botaoClick) return;
   catAtual = botaoClick.id;
-
-  // Esconde todas as categorias principais (Corpo, Rosto, etc.)
   document.querySelectorAll('.quadrado > div[id^="cat"]').forEach(cat => {
-    cat.style.display = "none";
+    cat.style.display = 'none';
   });
 
-  const categoria = document.getElementById("cat" + catAtual);
-  if (categoria) {
-    categoria.style.display = "block"; // A categoria principal continua "block"
-
-    // Localiza e clica no primeiro botão da subcategoria automaticamente
-    const primeiroBotao = categoria.querySelector('.linhaSubCat button');
-    if (primeiroBotao) {
-      trocarsubCat(primeiroBotao);
-    }
-  }
+  const categoria = document.getElementById('cat' + catAtual);
+  if (!categoria) return;
+  categoria.style.display = 'block';
+  trocarsubCat(categoria.querySelector('.linhaSubCat button'));
 }
 
 function trocarsubCat(botaoClick) {
   if (!botaoClick) return;
-  subcatAtual = botaoClick.id;
+  const categoria = botaoClick.closest('.quadrado > div');
+  if (!categoria) return;
+  const todos = botaoClick.dataset.todos === 'true';
+  subcatAtual = todos ? null : botaoClick.id;
+  const grade = categoria.querySelector('.grade-catalogo');
 
-  // Esconde todas as divs de exibição de itens (.displayItens)
-  document.querySelectorAll('.displayItens').forEach(cat => {
-    cat.style.display = "none";
-  });
-
-  // Exibe apenas a subcategoria selecionada (lado a lado / flex)
-  const abaSubcategoria = document.getElementById("cat" + subcatAtual);
-  if (abaSubcategoria) {
-    abaSubcategoria.style.display = "flex";
-    document.dispatchEvent(new CustomEvent("malbi:subcategoria-alterada", { detail: abaSubcategoria }));
-  }
-
-  // NOVA LÓGICA DO SUBTÍTULO: Ler o 'data-nome' do botão e atualizar na tela
-  const nomeLegivel = botaoClick.getAttribute("data-nome") || subcatAtual;
-  const containerCat = botaoClick.closest('div[id^="cat"]');
-
-  if (containerCat) {
-    const subtitulo = containerCat.querySelector(".subtitulo");
-    if (subtitulo) {
-      subtitulo.innerText = nomeLegivel;
+  categoria.querySelectorAll('.displayItens').forEach(painel => {
+    const visivel = todos || painel.id === 'cat' + subcatAtual;
+    painel.style.display = visivel ? (grade ? 'contents' : 'flex') : 'none';
+    if (visivel && !grade) {
+      document.dispatchEvent(new CustomEvent('malbi:subcategoria-alterada', { detail: painel }));
     }
+  });
+  if (grade) {
+    grade.querySelectorAll('.btn-adicionar-todos').forEach(botao => { botao.hidden = !todos; });
+    grade.querySelectorAll('.btn-adicionar-subcategoria').forEach(botao => { botao.hidden = todos; });
+    grade.scrollTop = 0;
   }
+
+  categoria.querySelectorAll('.linhaSubCat button').forEach(botao => {
+    botao.setAttribute('aria-pressed', String(botao === botaoClick));
+  });
+  const subtitulo = categoria.querySelector('.subtitulo');
+  if (subtitulo) subtitulo.textContent = botaoClick.dataset.nome || subcatAtual;
 }
 
-// Inicializa a primeira aba (Corpo) assim que o script carrega
-const btnCorpo = document.getElementById("Corpo");
-if (btnCorpo) {
-  trocarCat(btnCorpo);
-}
+const btnCorpo = document.getElementById('Corpo');
+if (btnCorpo) trocarCat(btnCorpo);

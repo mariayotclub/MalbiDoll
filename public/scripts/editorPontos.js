@@ -1,6 +1,6 @@
 import { associarPontos, categoriaDeformavel, deformarRoupa, lerSvgParaPrevia } from './deformacaoSVG.js';
 
-// Editor de pontos de referência — sem dependências externas.
+
 document.addEventListener('DOMContentLoaded', () => {
   const NS = 'http://www.w3.org/2000/svg';
   document.querySelectorAll('[data-editor-pontos]').forEach(painel => {
@@ -25,8 +25,6 @@ document.addEventListener('DOMContentLoaded', () => {
     let pronto = false;
     let versao = 0;
     let svgFonte = '';
-    let automaticos = [];
-    const mostrarAutomaticos = painel.querySelector('.pontos-mostrar-auto');
     const nomesAnatomicos = new Set([
       'ombroEsquerdo', 'ombroDireito', 'axilaEsquerda', 'axilaDireita',
       'cinturaEsquerda', 'cinturaDireita', 'quadrilEsquerdo', 'quadrilDireito'
@@ -48,7 +46,7 @@ document.addEventListener('DOMContentLoaded', () => {
         circulo.setAttribute('stroke', 'white');
         circulo.setAttribute('stroke-width', Math.max(vb.width, vb.height) * .002);
         circulo.dataset.ponto = chave;
-        // Área de clique maior e invisível: facilita selecionar sem alterar a aparência.
+
         const alvo = document.createElementNS(NS, 'circle');
         alvo.setAttribute('cx', ponto.x);
         alvo.setAttribute('cy', ponto.y);
@@ -65,24 +63,7 @@ document.addEventListener('DOMContentLoaded', () => {
         botao.addEventListener('click', evento => selecionar(chave, evento.shiftKey));
         lista.append(botao);
       }
-      // Pontos automáticos são apenas uma camada visual e não entram no JSON salvo.
-      if (mostrarAutomaticos?.checked) {
-        const vb = camada.viewBox.baseVal;
-        const raio = Math.max(vb.width, vb.height) * .0038;
-        const grupo = document.createElementNS(NS, 'g');
-        grupo.setAttribute('pointer-events', 'none');
-        for (const pos of automaticos) {
-          const c = document.createElementNS(NS, 'circle');
-          c.setAttribute('cx', pos.x);
-          c.setAttribute('cy', pos.y);
-          c.setAttribute('r', raio);
-          c.setAttribute('fill', '#258bd2');
-          c.setAttribute('stroke', '#fff');
-          c.setAttribute('stroke-width', raio * .35);
-          grupo.append(c);
-        }
-        camada.append(grupo);
-      }
+
       coordenadas.textContent = selecionados.size > 1
         ? `${selecionados.size} pontos selecionados`
         : selecionado && pontos[selecionado]
@@ -95,7 +76,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (adicionar && selecionados.has(chave)) selecionados.delete(chave);
       else selecionados.add(chave);
       selecionado = selecionados.has(chave) ? chave : (selecionados.values().next().value || null);
-      // Não reutilizar automaticamente o nome de um ponto ao clicar em área vazia.
+
       personalizado.value = '';
       redesenhar();
     }
@@ -118,14 +99,14 @@ document.addEventListener('DOMContentLoaded', () => {
       redesenhar();
     }
 
-    // Um retângulo transparente torna a área inteira interativa.
+
     const fundo = document.createElementNS(NS, 'rect');
     fundo.setAttribute('fill', 'transparent');
     fundo.setAttribute('pointer-events', 'all');
-    // O fundo é recolocado primeiro a cada renderização.
+
     const exibirOriginal = exibir;
-    // Um MutationObserver não é necessário: inserimos o fundo após cada redesenho
-    // através da função dedicada abaixo.
+
+
     function prepararFundo() {
       if (!pronto) return;
       const vb = camada.viewBox.baseVal;
@@ -136,18 +117,20 @@ document.addEventListener('DOMContentLoaded', () => {
       fundo.setAttribute('height', vb.height);
       camada.prepend(fundo);
     }
-    // Preserva a camada de fundo e o retângulo de seleção durante o desenho.
+
     function redesenhar() {
       if (!pronto) {
         camada.replaceChildren();
         lista.replaceChildren();
         coordenadas.textContent = 'Nenhum ponto selecionado';
         atualizarJSON();
+        agendarPrevia();
         return;
       }
       exibirOriginal();
       prepararFundo();
       if (gesto?.tipo === 'retangulo') desenharRetangulo();
+      agendarPrevia();
     }
     function desenharRetangulo() {
       if (retangulo) retangulo.remove();
@@ -180,7 +163,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!selecionados.has(existente)) selecionar(existente);
         gesto = { tipo: 'mover', inicio: pos, atual: pos };
       } else {
-        // Arrastar no fundo seleciona por retângulo; clicar no fundo desmarca.
+
         gesto = { tipo: 'retangulo', inicio: pos, atual: pos, adicionar: evento.shiftKey };
         if (!evento.shiftKey) selecionados.clear();
       }
@@ -215,7 +198,7 @@ document.addEventListener('DOMContentLoaded', () => {
           }
           selecionado = selecionados.values().next().value || null;
         } else if (!gesto.adicionar) {
-          // Clique simples no fundo cria o ponto; arraste cria seleção.
+
           definir(nomeAtual(), atual);
         } else {
           selecionado = selecionados.values().next().value || null;
@@ -245,63 +228,8 @@ document.addEventListener('DOMContentLoaded', () => {
       selecionado = null;
       redesenhar();
     });
-    // Amostragem de caminhos vetoriais: usa o comprimento real do path.
-    // Os pontos não são persistidos, pois dependem do SVG e do espaçamento escolhido.
-    function calcularAutomaticos() {
-      automaticos = [];
-      if (!svgFonte || !pronto) return;
-      const raiz = lerSvgParaPrevia(svgFonte);
-      const auxiliar = document.createElementNS(NS, 'svg');
-      const vb = camada.viewBox.baseVal;
-      auxiliar.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.width} ${vb.height}`);
-      auxiliar.setAttribute('width', vb.width);
-      auxiliar.setAttribute('height', vb.height);
-      auxiliar.style.cssText = 'position:absolute;left:-100000px;top:0;visibility:hidden;pointer-events:none';
-      // Copia os estilos internos e a estrutura para manter transforms e herança de stroke.
-      for (const filho of Array.from(raiz.children)) auxiliar.appendChild(document.importNode(filho, true));
-      painel.appendChild(auxiliar);
-      try {
-        const caminhos = Array.from(auxiliar.querySelectorAll('path'));
-        const passo = Math.max(2, 20);
-        const matrizRaiz = auxiliar.getScreenCTM();
-        if (!matrizRaiz) throw new Error('Não foi possível ler a geometria do SVG.');
-        const inversa = matrizRaiz.inverse();
-        let candidatos = 0;
-        for (const path of caminhos) {
-          const estilo = getComputedStyle(path);
-          const stroke = estilo.stroke;
-          const atributo = path.getAttribute('stroke');
-          const ehLinha = path.id === 'line' || path.id?.startsWith('line') || path.classList.contains('line') ||
-            (stroke && stroke !== 'none' && stroke !== 'transparent') ||
-            (atributo && atributo !== 'none');
-          if (!ehLinha || estilo.display === 'none') continue;
-          candidatos++;
-          let comprimento;
-          try { comprimento = path.getTotalLength(); } catch { continue; }
-          if (!Number.isFinite(comprimento) || comprimento <= 0) continue;
-          const matriz = path.getScreenCTM();
-          if (!matriz) continue;
-          const paraRaiz = inversa.multiply(matriz);
 
-          const quantidade = Math.min(90, Math.max(0, Math.floor(comprimento / passo) - 1));
-          for (let i = 1; i <= quantidade && automaticos.length < 400; i++) {
-            const local = path.getPointAtLength(comprimento * i / (quantidade + 1));
-            const pos = local.matrixTransform(paraRaiz);
-            if (Number.isFinite(pos.x) && Number.isFinite(pos.y)) {
-              automaticos.push({ x: arredondar(pos.x), y: arredondar(pos.y) });
-            }
-          }
-          if (automaticos.length >= 400) break;
-        }
-        // Pontos azuis são calculados automaticamente, sem exibir contagem.
-      } catch (erro) {
-        console.warn('Falha ao gerar pontos automáticos:', erro);
 
-      } finally {
-        auxiliar.remove();
-      }
-    }
-    mostrarAutomaticos?.addEventListener('change', redesenhar);
     async function carregarSVG(texto) {
       desativarPrevia();
       const doc = new DOMParser().parseFromString(texto, 'image/svg+xml');
@@ -322,7 +250,7 @@ document.addEventListener('DOMContentLoaded', () => {
       vazio.hidden = true;
       pronto = true;
       svgFonte = texto;
-      calcularAutomaticos();
+      revisaoFonte++;
       redesenhar();
     }
     inputArquivo?.addEventListener('change', async () => {
@@ -336,11 +264,14 @@ document.addEventListener('DOMContentLoaded', () => {
       catch (erro) {
         if (atual !== versao) return;
         pronto = false;
+        svgFonte = '';
+        imagem.removeAttribute('src');
         vazio.hidden = false;
         vazio.textContent = erro.message;
+        redesenhar();
       }
     });
-    // Modal de edição: carrega SVG e pontos do item já salvo.
+
     if (prefixo === 'edit_') {
       document.addEventListener('click', async evento => {
           const botao = evento.target.closest('.btn-abrir-modal-editar');
@@ -350,7 +281,7 @@ document.addEventListener('DOMContentLoaded', () => {
           const id = Number(botao.dataset.id);
           pronto = false;
           svgFonte = '';
-          automaticos = [];
+          imagem.removeAttribute('src');
           pontos = {};
           selecionados.clear();
           selecionado = null;
@@ -364,7 +295,7 @@ document.addEventListener('DOMContentLoaded', () => {
               fetch(`/api/itens/${id}/svg`),
               fetch(`/api/itens/${id}/pontos`)
             ]);
-            if (!svgResp.ok || !pontosResp.ok) throw new Error('Não foi possível carregar o item.');
+            if (!svgResp.ok || !pontosResp.ok) throw new Error('Erro interno.');
             const [svgTexto, dados] = await Promise.all([svgResp.text(), pontosResp.json()]);
             if (atual !== versao) return;
             pontos = dados.pontos_referencia || {};
@@ -374,29 +305,24 @@ document.addEventListener('DOMContentLoaded', () => {
           }
       });
     }
-    // Prévia do corpo e correspondência: somente para itens que NÃO são corpos.
+
     const painelAncoras = painel.querySelector('.ancoras-comparacao');
     const gruposCorpos = painel.querySelector('.ancoras-grupos');
     const seletorSub = painel.querySelector('.ancoras-select-sub');
     const botaoVerificar = painel.querySelector('.ancoras-verificar');
     const resultadoAncoras = painel.querySelector('.ancoras-resultado');
-    const imagemCorpo = painel.querySelector('.ancoras-imagem-corpo');
+    const areaPrevia = painel.querySelector('.ancoras-area-previa');
     const previaSvg = painel.querySelector('.ancoras-previa-svg');
-    const botaoPrevia = painel.querySelector('.ancoras-previa-btn');
     const statusPrevia = painel.querySelector('.ancoras-previa-status');
-    let previaAtiva = false;
     let versaoPrevia = 0;
-    let corpoSvgFonte = '';
-    let corpoSvgId = null;
+    let revisaoFonte = 0;
+    let assinaturaPrevia = null;
+    let temporizadorPrevia = null;
+    const fontesCorpos = new Map();
     const categoriaSelect = document.getElementById(prefixo + 'categoria_select');
     let corposDisponiveis = [];
     let corpoAtivo = null;
     let carregandoCorpos = null;
-    const subcategoriasCorpo = [
-      { codigo: 'Fem', nome: 'Feminino' },
-      { codigo: 'Masc', nome: 'Masculino' },
-      { codigo: 'N', nome: 'Neutro' }
-    ];
     const tamanhosCorpo = ['P', 'M', 'G'];
     function ehCorpo() {
       return categoriaSelect?.selectedOptions?.[0]?.textContent.trim().toLowerCase() === 'corpo';
@@ -404,7 +330,9 @@ document.addEventListener('DOMContentLoaded', () => {
     function atualizarVisibilidade() {
       const mostrar = !ehCorpo();
       painelAncoras.hidden = !mostrar;
-      imagemCorpo.hidden = !mostrar || !corpoAtivo;
+      areaPrevia.hidden = !mostrar;
+      statusPrevia.hidden = !mostrar;
+      agendarPrevia();
     }
     async function carregarCorpos() {
       if (carregandoCorpos) return carregandoCorpos;
@@ -414,9 +342,11 @@ document.addEventListener('DOMContentLoaded', () => {
           if (!resposta.ok) throw new Error(`Erro ${resposta.status} ao consultar os corpos.`);
           const dados = await resposta.json();
           corposDisponiveis = Array.isArray(dados.corpos) ? dados.corpos : [];
+          fontesCorpos.clear();
           escolherCorpoDaSelecao();
         } catch (erro) {
-          resultadoAncoras.textContent = `Erro ao carregar corpos (${erro.message}).`;
+          resultadoAncoras.textContent = 'Não foi possível consultar os corpos.';
+          statusPrevia.textContent = 'Não foi possível consultar os corpos.';
         } finally { carregandoCorpos = null; }
       })();
       return carregandoCorpos;
@@ -435,9 +365,8 @@ document.addEventListener('DOMContentLoaded', () => {
       desativarPrevia();
       corpoAtivo = corpo;
       resultadoAncoras.replaceChildren();
-      imagemCorpo.src = `/api/itens/${encodeURIComponent(corpo.id)}/svg`;
-      imagemCorpo.hidden = ehCorpo();
       renderizarCorpos();
+      agendarPrevia();
     }
     function escolherCorpoDaSelecao() {
       desativarPrevia();
@@ -445,16 +374,16 @@ document.addEventListener('DOMContentLoaded', () => {
       const disponiveis = corposDisponiveis.filter(c =>
         String(c.subcategoria || '').trim().toLowerCase() === sub.toLowerCase()
       );
-      // Cada tipo começa no P; se não estiver cadastrado, usa o primeiro tamanho disponível.
-      const escolhido = disponiveis.find(c => String(c.tamanho || '').trim().toUpperCase() === 'P') ||
+
+      const tamanhoPreferido = String(corpoAtivo?.tamanho || 'P').trim().toUpperCase();
+      const escolhido = disponiveis.find(c => String(c.tamanho || '').trim().toUpperCase() === tamanhoPreferido) ||
         tamanhosCorpo.map(t => disponiveis.find(c => String(c.tamanho || '').trim().toUpperCase() === t)).find(Boolean);
       if (escolhido) selecionarCorpo(escolhido);
       else {
         corpoAtivo = null;
-        imagemCorpo.removeAttribute('src');
-        imagemCorpo.hidden = true;
         resultadoAncoras.replaceChildren();
         renderizarCorpos();
+        agendarPrevia();
       }
     }
     function renderizarCorpos() {
@@ -476,8 +405,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     seletorSub?.addEventListener('change', escolherCorpoDaSelecao);
 
-    // Encaixe inicial por transformação de similaridade (translação + escala + rotação).
-    // Esta é uma prévia não destrutiva: não modifica o SVG nem os pontos salvos.
+
     function viewBoxDoSvg(texto) {
       const doc = new DOMParser().parseFromString(texto, 'image/svg+xml');
       if (doc.querySelector('parsererror') || doc.documentElement.localName !== 'svg') throw new Error('SVG inválido.');
@@ -504,86 +432,107 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     function desativarPrevia() {
       versaoPrevia++;
-      previaAtiva = false;
-      previaSvg.hidden = true;
+      assinaturaPrevia = null;
+      clearTimeout(temporizadorPrevia);
+      temporizadorPrevia = null;
+      previaSvg.setAttribute('hidden', '');
       previaSvg.replaceChildren();
-      imagem.hidden = false;
-      camada.hidden = false;
-      imagemCorpo.hidden = ehCorpo() || !corpoAtivo;
-      if (botaoPrevia) botaoPrevia.textContent = 'Visualizar adaptação';
-      if (statusPrevia) statusPrevia.textContent = '';
+      statusPrevia.textContent = '';
     }
-    async function ativarPrevia() {
-      if (!corpoAtivo || !pronto || !svgFonte) throw new Error('Carregue uma roupa e selecione um corpo.');
-      const atual = ++versaoPrevia;
+    function agendarPrevia() {
+      if (ehCorpo()) {
+        desativarPrevia();
+        return;
+      }
+      if (!pronto || !svgFonte || !corpoAtivo) {
+        desativarPrevia();
+        statusPrevia.textContent = !pronto || !svgFonte
+          ? 'Selecione um SVG para visualizar a adaptação.'
+          : 'Nenhum corpo disponível para o tipo selecionado.';
+        return;
+      }
+      const categoria = categoriaSelect?.selectedOptions?.[0]?.textContent.trim() || '';
+      const assinatura = JSON.stringify([revisaoFonte, corpoAtivo.id, categoria, pontos]);
+      if (assinatura === assinaturaPrevia) return;
+      assinaturaPrevia = assinatura;
+      versaoPrevia++;
+      if (temporizadorPrevia !== null) return;
+      temporizadorPrevia = setTimeout(() => {
+        temporizadorPrevia = null;
+        atualizarPrevia(versaoPrevia);
+      }, 70);
+    }
+    function buscarSvgCorpo(id) {
+      if (!fontesCorpos.has(id)) {
+        const consulta = fetch(`/api/itens/${encodeURIComponent(id)}/svg`)
+          .then(resposta => {
+            if (!resposta.ok) throw new Error('Não foi possível carregar o SVG do corpo.');
+            return resposta.text();
+          })
+          .catch(erro => {
+            if (fontesCorpos.get(id) === consulta) fontesCorpos.delete(id);
+            throw erro;
+          });
+        fontesCorpos.set(id, consulta);
+      }
+      return fontesCorpos.get(id);
+    }
+    function incorporarSvg(texto, vb, area = vb) {
+      const elemento = document.importNode(lerSvgParaPrevia(texto), true);
+      ['x', 'y', 'width', 'height'].forEach((atributo, i) => {
+        elemento.setAttribute(atributo, String(area[i]));
+      });
+      elemento.setAttribute('viewBox', vb.join(' '));
+      elemento.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+      elemento.setAttribute('overflow', 'visible');
+      return elemento;
+    }
+    async function atualizarPrevia(atual) {
       const corpoEscolhido = corpoAtivo;
       const fonteRoupa = svgFonte;
-      const pontosCorpo = corpoEscolhido.pontos_referencia || {};
-      const pares = associarPontos(pontos, pontosCorpo);
-      const usarTPS = categoriaDeformavel(categoriaSelect?.selectedOptions?.[0]?.textContent);
-      if (usarTPS && pares.length < 3) throw new Error('Cadastre pelo menos três âncoras correspondentes e não alinhadas.');
-      if (!usarTPS && !pares.length) throw new Error('Cadastre âncoras com os mesmos nomes no item e no corpo.');
-      if (corpoSvgId !== corpoEscolhido.id) {
-        const resposta = await fetch(`/api/itens/${encodeURIComponent(corpoEscolhido.id)}/svg`);
-        if (!resposta.ok) throw new Error('Não foi possível carregar o SVG do corpo.');
-        const texto = await resposta.text();
-        if (atual !== versaoPrevia || corpoAtivo !== corpoEscolhido || svgFonte !== fonteRoupa) return;
-        corpoSvgFonte = texto;
-        corpoSvgId = corpoEscolhido.id;
-      }
-      if (atual !== versaoPrevia || JSON.stringify(pares) !== JSON.stringify(associarPontos(pontos, pontosCorpo))) return;
-      const vbCorpo = viewBoxDoSvg(corpoSvgFonte), vbRoupa = viewBoxDoSvg(svgFonte);
-      // Incorporar os SVGs diretamente, evitando URLs blob em <image>,
-      // que podem falhar por restrições de carregamento ou referências internas.
-      function incorporarSvg(texto, vb) {
-        const elemento = document.importNode(lerSvgParaPrevia(texto), true);
-        elemento.setAttribute('x', String(vb[0]));
-        elemento.setAttribute('y', String(vb[1]));
-        elemento.setAttribute('width', String(vb[2]));
-        elemento.setAttribute('height', String(vb[3]));
-        elemento.setAttribute('viewBox', vb.join(' '));
-        elemento.setAttribute('overflow', 'visible');
-        return elemento;
-      }
-      const fundo = incorporarSvg(corpoSvgFonte, vbCorpo);
-      const grupo = document.createElementNS(NS, 'g');
-      const roupa = incorporarSvg(fonteRoupa, vbRoupa);
-      grupo.append(roupa);
-      previaSvg.setAttribute('viewBox', vbCorpo.join(' '));
-      previaSvg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
-      previaSvg.replaceChildren(fundo, grupo);
-      previaSvg.hidden = false;
-      imagem.hidden = true;
-      camada.hidden = true;
-      imagemCorpo.hidden = true;
-      if (usarTPS) {
-        deformarRoupa(roupa, fundo, pares);
-        // O viewport da roupa passa a coincidir com o viewport do corpo.
-        ['x', 'y', 'width', 'height'].forEach((atributo, i) => {
-          roupa.setAttribute(atributo, String(vbCorpo[i]));
-        });
-      } else {
-        const transform = calcularEncaixe(pares.map(({ origem, destino }) => ({
-          sx: origem.x, sy: origem.y, tx: destino.x, ty: destino.y
-        })));
-        grupo.setAttribute('transform', `matrix(${transform.a} ${transform.b} ${-transform.b} ${transform.a} ${transform.tx} ${transform.ty})`);
-      }
-      previaAtiva = true;
-      botaoPrevia.textContent = 'Voltar à edição dos pontos';
-      statusPrevia.textContent = `${pares.length} âncora(s) — ${usarTPS ? 'deformação TPS' : 'encaixe de referência'}.`;
-    }
-    botaoPrevia?.addEventListener('click', async () => {
-      if (previaAtiva) { desativarPrevia(); return; }
-      botaoPrevia.disabled = true;
+      const categoria = categoriaSelect?.selectedOptions?.[0]?.textContent;
+      const pares = associarPontos(pontos, corpoEscolhido.pontos_referencia || {});
+      const usarTPS = categoriaDeformavel(categoria);
       try {
-        await ativarPrevia();
+        statusPrevia.textContent = 'Atualizando adaptação...';
+        const corpoSvgFonte = await buscarSvgCorpo(corpoEscolhido.id);
+        if (atual !== versaoPrevia) return;
+        const vbCorpo = viewBoxDoSvg(corpoSvgFonte);
+        const vbRoupa = viewBoxDoSvg(fonteRoupa);
+        const fundo = incorporarSvg(corpoSvgFonte, vbCorpo);
+        const grupo = document.createElementNS(NS, 'g');
+        const roupa = incorporarSvg(fonteRoupa, vbRoupa, usarTPS || pares.length ? vbRoupa : vbCorpo);
+        grupo.append(roupa);
+        previaSvg.setAttribute('viewBox', vbCorpo.join(' '));
+        previaSvg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+        previaSvg.replaceChildren(fundo, grupo);
+        previaSvg.removeAttribute('hidden');
+        try {
+          if (usarTPS) {
+            deformarRoupa(roupa, fundo, pares);
+            ['x', 'y', 'width', 'height'].forEach((atributo, i) => {
+              roupa.setAttribute(atributo, String(vbCorpo[i]));
+            });
+          } else {
+            const transform = calcularEncaixe(pares.map(({ origem, destino }) => ({
+              sx: origem.x, sy: origem.y, tx: destino.x, ty: destino.y
+            })));
+            grupo.setAttribute('transform', `matrix(${transform.a} ${transform.b} ${-transform.b} ${transform.a} ${transform.tx} ${transform.ty})`);
+          }
+          statusPrevia.textContent = `${pares.length} âncora(s) — ${usarTPS ? 'deformação TPS' : 'encaixe de referência'}.`;
+        } catch (erro) {
+          grupo.removeAttribute('transform');
+          grupo.replaceChildren(incorporarSvg(fonteRoupa, vbRoupa, vbCorpo));
+          statusPrevia.textContent = `Sem adaptação: ${erro.message}`;
+        }
       } catch (erro) {
-        desativarPrevia();
+        if (atual !== versaoPrevia) return;
+        previaSvg.setAttribute('hidden', '');
+        previaSvg.replaceChildren();
+        assinaturaPrevia = null;
         statusPrevia.textContent = erro.message;
-      } finally {
-        botaoPrevia.disabled = false;
       }
-    });
+    }
 
     function verificarAncoras() {
       if (!corpoAtivo) { resultadoAncoras.textContent = 'Escolha um corpo.'; return; }
@@ -630,7 +579,6 @@ document.addEventListener('DOMContentLoaded', () => {
       desativarPrevia();
       pronto = false;
       svgFonte = '';
-      automaticos = [];
       pontos = {};
       selecionados.clear();
       selecionado = null;

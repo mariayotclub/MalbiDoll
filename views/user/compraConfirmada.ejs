@@ -10,16 +10,23 @@
     <main class="checkout-main">
 <section class="checkout-card checkout-centro">
     <img class="checkout-logo" src="/assets/logoMalbi_verde.svg" alt="Malbi Doll">
-    <% if (pedido.pagamento_ambiente === 'simulado' && ['pago','aprovado'].includes(pedido.pagamento_status)) { %>
-      <h1>Obrigada pela sua compra!</h1><p>Pagamento simulado aprovado. Nenhum valor foi cobrado.</p>
+    <% if (pedido.producao_status === 'cancelado') { %><h1>Pedido cancelado</h1><p>Acompanhe a situação do pagamento nos detalhes do pedido.</p>
+    <% } else if (pedido.pagamento_ambiente === 'simulado' && ['pago','aprovado'].includes(pedido.pagamento_status)) { %>
+      <h1>Obrigada pela sua compra!</h1><p>Pedido registrado. Acompanhe a preparação do seu pedido.</p>
     <% } else if (pedido.pagamento_ambiente === 'legado') { %>
-      <h1>Pedido demonstrativo</h1><p>Nenhum pagamento real foi confirmado.</p>
+      <h1>Pedido registrado</h1><p>Não há confirmação de pagamento disponível.</p>
     <% } else if (['pago','aprovado'].includes(pedido.pagamento_status)) { %>
-      <h1>Obrigada pela sua compra!</h1><p>Pagamento confirmado. Seu pedido será preparado.</p>
+      <h1>Obrigada pela sua compra!</h1><p><%= pedido.stripe_expira_em?'Pagamento confirmado pela Stripe. Seu pedido será preparado.':'Pagamento registrado. Entre em contato por e-mail se necessário.' %></p>
     <% } else { %>
-      <h1>Pedido registrado</h1><p>Pagamento: <%= pedido.pagamento_status %>.</p>
+      <% if (pedido.pagamento_status==='expirado') { %><h1>Pagamento encerrado</h1><p>O pagamento não foi concluído. A reserva foi liberada.</p><a href="/carrinho" class="checkout-botao">Voltar ao carrinho</a><a href="/checkout" class="checkout-botao">Voltar ao checkout</a>
+      <% } else if (pedido.pagamento_ambiente==='teste' && pedido.stripe_expira_em && ['aguardando','pendente'].includes(pedido.pagamento_status)) { %>
+        <h1>Pagamento pendente</h1><p>Aguardando a confirmação da Stripe. Se você já pagou, esta página será atualizada automaticamente.</p>
+        <% if (erroPagamento) { %><p role="alert">Não foi possível concluir a operação. Tente novamente ou entre em contato por e-mail.</p><% } %>
+        <form method="post" action="/pedidos/<%= encodeURIComponent(pedido.numero) %>/pagamento/continuar"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="checkout-botao" type="submit">Continuar pagamento</button></form>
+        <form method="post" action="/pedidos/<%= encodeURIComponent(pedido.numero) %>/pagamento/cancelar" data-confirmacao="Deseja cancelar este pedido?" data-confirmacao-titulo="Cancelar pedido?" data-confirmacao-acao="Cancelar"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="checkout-botao" type="submit">Cancelar pedido</button></form>
+        <div id="stripePagamentoPendente" data-status-url="/pedidos/<%= encodeURIComponent(pedido.numero) %>/pagamento/status"></div>
+      <% } else { %><h1>Pedido registrado</h1><p>Pagamento: <%= pedido.pagamento_status %>.</p><% } %>
     <% } %>
-    <% if (pedido.pagamento_ambiente === 'teste') { %><p>Ambiente de testes.</p><% } %>
     <h2>Resumo do pedido</h2>
     <p><strong>Número:</strong> <%= pedido.numero %></p>
     <% for(const item of pedido.itens){ %><div class="checkout-linha"><span><%= item.nome %> × <%= item.quantidade || 1 %></span><strong><%= moeda(item.preco) %></strong></div><% } %>
@@ -29,6 +36,6 @@
 </section>
     </main>
 <%- include('../../components/rodape') %>
-<%- include('../../components/chatAtendimento') %>
+<script src="/scripts/stripePagamentoStatus.js" defer></script>
 </body>
 </html>

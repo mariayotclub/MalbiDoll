@@ -1,26 +1,31 @@
-import { apresentarPedido, rotulos } from '../services/fluxoPedidoService.js';
-import { normalizarPaletas } from "../public/scripts/paletasItem.js";
+import { confirmarEntrega } from '../services/avaliacaoService.js';
+import { apresentarPedido, rotulos, resumirPedido, rotuloAcompanhamento } from '../services/fluxoPedidoService.js';
 import { Router } from "express";
 import crypto from "node:crypto";
+import argon2 from "argon2";
+import { cpfValido, normalizarNome, senhaValida, limitarTentativas } from "../utils/segurancaConta.js";
 import pool from "../config/database.js";
 import { Usuario } from "../models/usuarioModel.js";
 import { exigirLogin, csrf } from "../middlewares/acesso.js";
 import { responderCheckoutPreparado } from "../utils/retornoLogin.js";
 
 const router = Router();
-const fretes = { economico: 12.9, expresso: 24.9 };
-import { listarCarrinho, consumirCarrinho } from "../services/carrinhoService.js";
+const limiteCompra = limitarTentativas('compra', 10, 15 * 60 * 1000, true);
+import { contextoFrete, cotarFrete, emitirCotacao, validarCotacao, cepNormalizado } from '../services/melhorEnvioService.js';
+const limiteFrete = limitarTentativas('frete', 30, 60 * 1000, true);
+import { listarCarrinho } from "../services/carrinhoService.js";
 import { buscarItens } from "../services/itensPersonalizacaoService.js";
 import { validarSelecaoCarrinho, expandirCompra } from "../services/selecaoCarrinho.js";
-import { podeEditarPedido, diferencasEstoque } from "../services/edicaoPedidoService.js";
-import { ambiente, metodoValido, confirmarSimulacao, transacao, erroCliente } from "../services/pagamentoService.js";
+import { podeEditarPedido, podeCancelarPedido } from "../services/edicaoPedidoService.js";
+import { ambiente, transacao, erroCliente, mensagemReembolso } from "../services/pagamentoService.js";
+import { stripeTeste } from '../config/stripe.js';
+import { reservarPedido, linhasStripe, abrirSessao, cancelarPedidoCliente, sincronizarPedido, pendenteStripe } from '../services/stripeService.js';
 const moeda = valor => Number(valor).toLocaleString("pt-BR", {
   style: "currency",
   currency: "BRL"
 });
 
-// A preparação apenas valida a seleção e grava um rascunho na sessão.
-// O GET /checkout e a compra continuam exigindo autenticação.
+
 router.post("/checkout/preparar", async (req, res, next) => {
   try {
     const recebidos = req.body.itens;
@@ -36,9 +41,9 @@ router.post("/checkout/preparar", async (req, res, next) => {
       return res.status(400).json({ erro: 'Seleção de cores inválida.' });
     }
     let itens;
-    try { itens = await buscarItens(ids, cores); }
+    try { itens = await buscarItens(ids, cores, pool, req.body.cilios ?? {}); }
     catch (erro) {
-      if (erro.message.includes('cores selecionadas') || erro.message.includes('Paleta') || erro.message.includes('categoria')) {
+      if (erro.message.includes('cores selecionadas') || erro.message.includes('Paleta') || erro.message.includes('categoria') || erro.message.includes('cílios')) {
         return res.status(400).json({ erro: erro.message });
       }
       throw erro;
@@ -50,6 +55,7 @@ router.post("/checkout/preparar", async (req, res, next) => {
     req.session.checkoutUsuario = req.usuario?.id ?? null;
     req.session.checkoutItens = ids;
     req.session.checkoutCores = Object.fromEntries(itens.map(item => [item.id, item.cores]));
+    req.session.checkoutCilios = Object.fromEntries(itens.filter(item => item.cilios_ocultos).map(item => [item.id, true]));
     delete req.session.checkoutCarrinho;
     delete req.session.checkoutSelecao;
     req.session.checkoutChave = crypto.randomUUID();
@@ -69,7 +75,7 @@ router.post("/checkout/preparar-carrinho", async (req,res,next)=>{
     req.session.checkoutUsuario=req.usuario.id;
     req.session.checkoutSelecao=selecao;
     delete req.session.checkoutItens;
-    delete req.session.checkoutCores;
+    delete req.session.checkoutCores; delete req.session.checkoutCilios;
     delete req.session.checkoutCarrinho;
     req.session.checkoutChave=crypto.randomUUID();
     responderCheckoutPreparado(req,res,next);
@@ -88,22 +94,30 @@ async function itensDoCheckout(req,c=pool) {
     const np=itens.some(i=>i.tipo==='np'), personal=itens.some(i=>i.tipo==='personalizada');
     return {itens,tipo:np&&personal?'misto':np?'np':'personalizada'};
   }
-  if(req.session.checkoutCarrinho?.length)return vazio; // rascunho antigo: selecionar novamente
+  if(req.session.checkoutCarrinho?.length)return vazio; 
   const ids=req.session.checkoutItens||[];
-  const itens=ids.length?await buscarItens(ids,req.session.checkoutCores||{},c):[];
+  const itens=ids.length?await buscarItens(ids,req.session.checkoutCores||{},c,req.session.checkoutCilios||{}):[];
   return itens.length===ids.length?{itens,tipo:'personalizada'}:vazio;
 }
 
 router.get("/checkout", exigirLogin, async (req, res, next) => {
   try {
+    if (!req.session.checkoutChave && req.session.ultimoPedidoNumero) {
+      const anterior=(await pool.query('SELECT pagamento_status FROM pedidos WHERE numero=$1 AND usuario_id=$2',[req.session.ultimoPedidoNumero,req.usuario.id])).rows[0];
+      if(['pago','aprovado','reembolsado'].includes(anterior?.pagamento_status)) {
+        delete req.session.checkoutItens; delete req.session.checkoutCores; delete req.session.checkoutCilios; delete req.session.checkoutCarrinho; delete req.session.checkoutSelecao; delete req.session.checkoutUsuario;
+      }
+    }
     let itens, tipo;
     try { ({ itens, tipo } = await itensDoCheckout(req)); }
     catch (erro) {
-      if (!erro.publico && !erro.message.includes('cores selecionadas')) throw erro;
+      if (!erro.publico && !erro.message.includes('cores selecionadas') && !erro.message.includes('cílios')) throw erro;
       itens = [];
       tipo = "personalizada";
       req.session.erroCheckout = erro.message;
     }
+    const pendente = (await pool.query("SELECT numero FROM pedidos WHERE usuario_id=$1 AND pagamento_ambiente='teste' AND stripe_expira_em IS NOT NULL AND pagamento_status IN ('aguardando','pendente')",[req.usuario.id])).rows[0];
+    if (pendente) return res.redirect('/compra/confirmacao?numero='+encodeURIComponent(pendente.numero));
     const enderecos = await Usuario.enderecos(req.usuario.id);
     if (!itens.length && req.session.checkoutCarrinho) req.session.erroCheckout = "Uma ou mais bonecas não têm a quantidade solicitada disponível. Revise seu carrinho.";
     if (!req.session.checkoutChave) req.session.checkoutChave = crypto.randomUUID();
@@ -111,7 +125,6 @@ router.get("/checkout", exigirLogin, async (req, res, next) => {
       itens, tipo,
       enderecos,
       moeda,
-      fretes,
       checkoutChave: req.session.checkoutChave,
       erroCheckout: req.session.erroCheckout || null
     });
@@ -119,6 +132,18 @@ router.get("/checkout", exigirLogin, async (req, res, next) => {
   } catch (erro) {
     next(erro);
   }
+});
+
+router.post('/checkout/frete', exigirLogin, limiteFrete, async (req,res,next) => {
+  try {
+    if (!req.usuario || !req.session.checkoutChave) return res.status(409).json({erro:'Reabra o checkout.'});
+    const {itens}=await itensDoCheckout(req);
+    const endereco=(await Usuario.enderecos(req.usuario.id)).find(e=>String(e.id)===String(req.body.endereco_id));
+    if (!endereco || !itens.length) return res.status(400).json({erro:'Selecione um endereço e produtos válidos.'});
+    const contexto=contextoFrete({usuarioId:req.usuario.id,chave:req.session.checkoutChave,endereco,itens});
+    const opcoes=await cotarFrete(contexto);
+    res.json({opcoes:opcoes.map(opcao=>({...opcao,token:emitirCotacao(opcao,contexto)}))});
+  } catch(e) { if(e.publico)return res.status(e.code).json({erro:e.message}); next(e); }
 });
 
 router.post("/checkout/endereco", exigirLogin, async (req, res, next) => {
@@ -147,7 +172,7 @@ router.post("/checkout/endereco", exigirLogin, async (req, res, next) => {
   }
 });
 
-// Copia as fotos das bonecas prontas no mesmo commit do pedido.
+
 async function congelarImagensNP(c,pedidoId,numero,itens,tipo) {
   for(const item of itens.filter(i=>(i.tipo||tipo)==='np')) {
     const r=await c.query(`INSERT INTO pedido_imagens_np(pedido_id,boneca_id,imagem)
@@ -172,75 +197,100 @@ router.get('/pedidos/:numero/imagem-np/:id',exigirLogin,async(req,res,next)=>{
   }catch(e){next(e);}
 });
 
-router.post("/checkout/comprar", exigirLogin, async (req, res, next) => {
+router.post("/checkout/comprar", exigirLogin, limiteCompra, async (req, res, next) => {
   try {
     const chave = String(req.body.checkout_chave || "");
     if (!/^[0-9a-f-]{36}$/i.test(chave)) return res.sendStatus(400);
-    const existente = (await pool.query("SELECT numero FROM pedidos WHERE checkout_chave=$1 AND usuario_id=$2", [chave,req.usuario.id])).rows[0];
+    const existente = (await pool.query("SELECT * FROM pedidos WHERE checkout_chave=$1 AND usuario_id=$2", [chave,req.usuario.id])).rows[0];
     const json = req.accepts(["html","json"]) === "json";
-    const responder = numero => json ? res.json({numero}) : res.redirect(303,"/compra/confirmacao?numero="+encodeURIComponent(numero));
-    if (existente) return responder(existente.numero);
+    const responder = async pedido => {
+      const retorno = '/compra/confirmacao?numero='+encodeURIComponent(pedido.numero);
+      let destino=retorno;
+      if(pendenteStripe(pedido)) {
+        try { destino=await abrirSessao(pedido)||retorno; }
+        catch(e) { console.error('Stripe checkout',pedido.id,e.code||e.type||e.name); destino=retorno+'&erro=1'; }
+      }
+      return json ? res.json({numero:pedido.numero,url:destino}) : res.redirect(303,destino);
+    };
+    if (existente) return await responder(existente);
+    stripeTeste();
     if (chave !== req.session.checkoutChave) return res.sendStatus(409);
     let itens, tipo;
     try { ({ itens, tipo } = await itensDoCheckout(req)); }
     catch (erro) {
-      if (!erro.publico && !erro.message.includes('cores selecionadas')) throw erro;
+      if (!erro.publico && !erro.message.includes('cores selecionadas') && !erro.message.includes('cílios')) throw erro;
       req.session.erroCheckout = erro.message;
       return res.redirect('/checkout');
     }
-    const nome = String(req.body.nome || "").trim();
-    const sobrenome = String(req.body.sobrenome || "").trim();
-    if (!/^[\p{L}][\p{L} '\-]{0,79}$/u.test(nome) ||
-      !/^[\p{L}][\p{L} '\-]{0,79}$/u.test(sobrenome)) {
-      req.session.erroCheckout = "Informe nome e sobrenome válidos.";
+    const nome = normalizarNome(req.usuario.nome_completo);
+    if (!nome) {
+      req.session.erroCheckout = "Informe seu nome completo em Meus dados antes de comprar.";
+      return res.redirect("/checkout");
+    }
+    if (!cpfValido(req.body.cpf) || req.body.responsavel !== 'sim') {
+      req.session.erroCheckout = "Informe um CPF válido e confirme que é o comprador responsável.";
+      return res.redirect("/checkout");
+    }
+    const senha = req.body.senha_compra;
+    const credencial = await Usuario.senha(req.usuario.id);
+    if (!senhaValida(senha) || !credencial || !(await argon2.verify(credencial.senha_hash, senha))) {
+      req.session.erroCheckout = "Senha da conta incorreta.";
       return res.redirect("/checkout");
     }
     const enderecoId = Number(Array.isArray(req.body.endereco_id) ? req.body.endereco_id[0] : req.body.endereco_id);
     const enderecos = await Usuario.enderecos(req.usuario.id);
     const endereco = enderecos.find(item => Number(item.id) === enderecoId);
-    const frete = String(Array.isArray(req.body.frete) ? req.body.frete[0] : (req.body.frete || ""));
-    const pagamento = req.body.pagamento_metodo;
+    const frete = req.body.frete;
+    const pagamento = 'cartao';
 
     if (!itens.length || !endereco ||
-      !Object.hasOwn(fretes, frete) || !metodoValido(pagamento)) {
+      typeof frete !== 'string') {
       req.session.erroCheckout = "Confira os itens, endereço, frete e pagamento antes de comprar.";
       return res.redirect("/checkout");
     }
 
-    let subtotal = itens.reduce((soma, item) => soma + item.preco, 0);
+    let subtotal = itens.reduce((soma, item) => soma + Math.round(item.preco*100), 0)/100;
     const numero = `MB-${Date.now()}-${crypto.randomUUID().slice(0, 8)}`;
+    let pedidoCriado;
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
       await client.query('SELECT id FROM usuarios WHERE id=$1 FOR UPDATE',[req.usuario.id]);
-      const repetido = (await client.query('SELECT numero FROM pedidos WHERE checkout_chave=$1 AND usuario_id=$2',[chave,req.usuario.id])).rows[0];
-      if (repetido) { await client.query('ROLLBACK'); return responder(repetido.numero); }
+      const repetido = (await client.query('SELECT * FROM pedidos WHERE checkout_chave=$1 AND usuario_id=$2',[chave,req.usuario.id])).rows[0];
+      if (repetido) { await client.query('ROLLBACK'); return res.redirect(303,'/compra/confirmacao?numero='+encodeURIComponent(repetido.numero)); }
+      const pendente=(await client.query("SELECT numero FROM pedidos WHERE usuario_id=$1 AND pagamento_ambiente='teste' AND stripe_expira_em IS NOT NULL AND pagamento_status IN ('aguardando','pendente')",[req.usuario.id])).rows[0];
+      if(pendente){await client.query('ROLLBACK');return res.redirect(303,'/compra/confirmacao?numero='+encodeURIComponent(pendente.numero));}
       const atual = await itensDoCheckout(req,client);
       if(!atual.itens.length || JSON.stringify(atual.itens)!==JSON.stringify(itens) || atual.tipo!==tipo) throw erroCliente('Os produtos mudaram. Revise a compra novamente.');
       itens=atual.itens;
-      subtotal=itens.reduce((s,i)=>s+i.preco,0);
+      subtotal=itens.reduce((s,i)=>s+Math.round(i.preco*100),0)/100;
+      const enderecoAtual=(await client.query('SELECT * FROM usuario_enderecos WHERE id=$1 AND usuario_id=$2 FOR SHARE',[enderecoId,req.usuario.id])).rows[0];
+      if(!enderecoAtual || ['logradouro','numero','bairro','cidade','estado','cep','complemento'].some(k=>enderecoAtual[k]!==endereco[k])) throw erroCliente('O endereço mudou. Revise a compra novamente.');
+      const cotacao=validarCotacao(frete,contextoFrete({usuarioId:req.usuario.id,chave,endereco:enderecoAtual,itens}));
+      const total=(Math.round(subtotal*100)+Math.round(cotacao.valor*100))/100;
+      linhasStripe({itens,numero,total,valor_frete:cotacao.valor});
       const resultado = await client.query(`
         INSERT INTO pedidos (numero, usuario_id, cliente_nome, cliente_email, tipo,
-          itens, endereco, frete, valor_frete, total, pagamento_metodo, pagamento_status, pagamento_ambiente, checkout_chave, estoque_reservado)
-        VALUES ($1,$2,$3,$4,$11,$5,$6,$7,$8,$9,$10,'aguardando',$12,$13,$14) RETURNING id
-      `, [numero, req.usuario.id, `${nome} ${sobrenome}`, req.usuario.email,
+          itens, endereco, frete, valor_frete, total, pagamento_metodo, pagamento_status, pagamento_ambiente, checkout_chave, estoque_reservado, frete_cotacao)
+        VALUES ($1,$2,$3,$4,$11,$5,$6,$7,$8,$9,$10,'aguardando',$12,$13,$14,$15) RETURNING id
+      `, [numero, req.usuario.id, nome, req.usuario.email,
         JSON.stringify(itens), JSON.stringify({
           logradouro: endereco.logradouro, numero: endereco.numero,
           bairro: endereco.bairro, cidade: endereco.cidade,
           estado: endereco.estado, cep: endereco.cep, complemento: endereco.complemento
-        }), frete, fretes[frete], subtotal + fretes[frete], pagamento, tipo, ambiente(), chave, false]);
-      await confirmarSimulacao(client, resultado.rows[0].id, itens, tipo, subtotal + fretes[frete]);
+        }), `${cotacao.transportadora} — ${cotacao.servico}`, cotacao.valor, total, pagamento, tipo, ambiente(), chave, false, JSON.stringify(cotacao)]);
+      await reservarPedido(client, resultado.rows[0].id, itens, tipo, req.session.checkoutSelecao);
       if(tipo!=='personalizada') {
         await congelarImagensNP(client,resultado.rows[0].id,numero,itens,tipo);
         await client.query('UPDATE pedidos SET itens=$2 WHERE id=$1',[resultado.rows[0].id,JSON.stringify(itens)]);
       }
-      if(req.session.checkoutSelecao?.length) await consumirCarrinho(client,req.usuario.id,req.session.checkoutSelecao);
+      pedidoCriado=(await client.query('SELECT * FROM pedidos WHERE id=$1',[resultado.rows[0].id])).rows[0];
       await client.query("COMMIT");
     } catch (erro) {
       await client.query("ROLLBACK");
       if (erro.code === "23505") {
-        const repetido = (await client.query("SELECT numero FROM pedidos WHERE checkout_chave=$1 AND usuario_id=$2",[chave,req.usuario.id])).rows[0];
-        if (repetido) return responder(repetido.numero);
+        const repetido = (await client.query("SELECT * FROM pedidos WHERE checkout_chave=$1 AND usuario_id=$2",[chave,req.usuario.id])).rows[0];
+        if (repetido) return res.redirect(303,'/compra/confirmacao?numero='+encodeURIComponent(repetido.numero));
       }
       if (erro.publico) { if(json) return res.status(409).json({erro:erro.message}); req.session.erroCheckout = erro.message; return res.redirect("/checkout"); }
       throw erro;
@@ -250,15 +300,8 @@ router.post("/checkout/comprar", exigirLogin, async (req, res, next) => {
 
     delete req.session.checkoutChave;
     req.session.ultimoPedidoNumero = numero;
-    delete req.session.checkoutItens;
-    delete req.session.checkoutCores;
-    delete req.session.checkoutCarrinho;
-    delete req.session.checkoutSelecao;
-    delete req.session.checkoutUsuario;
-    req.session.save(erro => {
-      if (erro) return next(erro);
-      responder(numero);
-    });
+    await new Promise((resolve,reject)=>req.session.save(e=>e?reject(e):resolve()));
+    return await responder(pedidoCriado);
   } catch (erro) {
     next(erro);
   }
@@ -266,75 +309,73 @@ router.post("/checkout/comprar", exigirLogin, async (req, res, next) => {
 
 router.get("/compra/confirmacao", exigirLogin, async (req, res, next) => {
   try {
-    const pedido = (await pool.query(
+    let pedido = (await pool.query(
       "SELECT * FROM pedidos WHERE numero=$1 AND usuario_id=$2",
       [typeof req.query.numero === "string" ? req.query.numero : req.session.ultimoPedidoNumero || "", req.usuario.id]
     )).rows[0];
     if (!pedido) return res.redirect("/");
-    if (!["pago","aprovado"].includes(pedido.pagamento_status)) return res.redirect("/pedidos/"+encodeURIComponent(pedido.numero));
-    res.render("user/compraConfirmada", { pedido, moeda });
+    if(pendenteStripe(pedido) && (pedido.stripe_session_id || req.query.session_id || new Date(pedido.stripe_expira_em)<new Date())) {
+      try { pedido=await sincronizarPedido(pedido); }
+      catch(e){console.error('Stripe retorno',pedido.id,e.code||e.type||e.name);}
+    }
+    if(['pago','aprovado'].includes(pedido.pagamento_status) && req.session.ultimoPedidoNumero===pedido.numero && !req.session.checkoutChave) {
+      delete req.session.checkoutItens; delete req.session.checkoutCores; delete req.session.checkoutCilios; delete req.session.checkoutCarrinho; delete req.session.checkoutSelecao; delete req.session.checkoutUsuario;
+    }
+    res.render("user/compraConfirmada", { pedido, moeda, erroPagamento: req.query.erro==='1' });
   } catch (erro) { next(erro); }
 });
 
-async function opcoesEdicao(p) {
-  const prontas=p.tipo==='personalizada'?[]:(await pool.query("SELECT id,nome,preco,estoque,ativo FROM bonecas_np WHERE ativo OR id=ANY($1::int[]) ORDER BY nome",[p.itens.filter(i=>(i.tipo||p.tipo)==='np').map(i=>i.id)])).rows.map(i=>({...i,tipo:'np'}));
-  const pecas=p.tipo==='np'||p.itens.some(i=>i.grupo_personalizacao)?[]:(await pool.query(`SELECT i.id,i.nome,i.preco,c.nome AS categoria, CASE WHEN c.nome='Corpo' THEN COALESCE(c.cores_compartilhadas,'[]'::jsonb) ELSE i.cores END AS cores FROM itens i JOIN subcategoria s ON s.id=i.subcategoria_id JOIN categoria c ON c.id=s.categoria_id ORDER BY c.nome,i.nome`)).rows.map(i=>({...i,tipo:'personalizada',paletas:normalizarPaletas(i.cores||[])}));
-  return [...prontas,...pecas];
+async function pedidoDoCliente(req) {
+  return (await pool.query('SELECT * FROM pedidos WHERE numero=$1 AND usuario_id=$2',[req.params.numero,req.usuario.id])).rows[0];
 }
+router.get('/pedidos/:numero/pagamento/status',exigirLogin,async(req,res,next)=>{
+  try { const p=await pedidoDoCliente(req); if(!p)return res.sendStatus(404); res.json({status:p.pagamento_status}); } catch(e){next(e);}
+});
+router.post('/pedidos/:numero/pagamento/continuar',exigirLogin,async(req,res,next)=>{
+  try { const p=await pedidoDoCliente(req); if(!p)return res.sendStatus(404); const retorno='/compra/confirmacao?numero='+encodeURIComponent(p.numero); if(!pendenteStripe(p))return res.redirect(303,retorno); try{const url=await abrirSessao(p);return res.redirect(303,url||retorno);}catch(e){console.error('Stripe continuar',p.id,e.code||e.type||e.name);return res.redirect(303,retorno+'&erro=1');} }catch(e){next(e);}
+});
+router.post(['/pedidos/:numero/cancelar','/pedidos/:numero/pagamento/cancelar'],exigirLogin,csrf,async(req,res,next)=>{
+  try {
+    const p=await pedidoDoCliente(req);
+    if(!p)return res.sendStatus(404);
+    await cancelarPedidoCliente(p.id,req.usuario.id);
+    return res.redirect(303,'/pedidos/'+encodeURIComponent(p.numero));
+  } catch(e) { if(e.publico)return res.status(e.code).send(e.message);next(e); }
+});
+
 async function verificarEdicao(c,p) {
-  if(!podeEditarPedido(p)||p.pagamento_ambiente!==ambiente())throw erroCliente('O pedido não está disponível para edição.');
+  if(!podeEditarPedido(p)||!(p.pagamento_ambiente==='simulado'||(p.pagamento_ambiente==='teste'&&p.stripe_expira_em)))throw erroCliente('O pedido não está disponível para edição.');
   if((await c.query("SELECT 1 FROM solicitacoes_reembolso WHERE pedido_id=$1 AND status NOT IN ('cancelado','recusado')",[p.id])).rowCount)throw erroCliente('Existe uma solicitação de reembolso.');
-  if((await c.query("SELECT 1 FROM atendimentos WHERE pedido_id=$1 AND tipo='reembolso' AND status<>'resolvido'",[p.id])).rowCount)throw erroCliente('Existe um atendimento de reembolso.');
 }
 router.get('/pedidos/:numero/editar',exigirLogin,async(req,res,next)=>{
- try {const p=(await pool.query('SELECT * FROM pedidos WHERE numero=$1 AND usuario_id=$2',[req.params.numero,req.usuario.id])).rows[0];if(!p)return res.sendStatus(404);await verificarEdicao(pool,p);res.render('user/editarPedido',{pedido:p,opcoes:await opcoesEdicao(p),enderecos:await Usuario.enderecos(req.usuario.id),fretes,moeda,erro:null});}catch(e){if(e.publico)return res.status(e.code).send(e.message);next(e);}
+ try {const p=(await pool.query('SELECT * FROM pedidos WHERE numero=$1 AND usuario_id=$2',[req.params.numero,req.usuario.id])).rows[0];if(!p)return res.sendStatus(404);await verificarEdicao(pool,p);res.render('user/editarPedido',{pedido:p,enderecos:await Usuario.enderecos(req.usuario.id)});}catch(e){if(e.publico)return res.status(e.code).send(e.message);next(e);}
 });
 router.post('/pedidos/:numero/editar',exigirLogin,csrf,async(req,res,next)=>{
  try {
   await transacao(async c=>{
    const p=(await c.query('SELECT * FROM pedidos WHERE numero=$1 AND usuario_id=$2 FOR UPDATE',[req.params.numero,req.usuario.id])).rows[0];
    if(!p)throw erroCliente('Pedido não encontrado.',404);await verificarEdicao(c,p);
-   const nome=String(req.body.cliente_nome||'').trim();if(!nome||nome.length>160||!/^[\p{L}][\p{L} '\-]{0,159}$/u.test(nome))throw erroCliente('Nome inválido.',400);
-   const frete=String(req.body.frete||'');if(!Object.hasOwn(fretes,frete))throw erroCliente('Frete inválido.',400);
-   let endereco=p.endereco;
-   if(req.body.endereco_id!=='atual') {const e=(await Usuario.enderecos(req.usuario.id)).find(i=>String(i.id)===String(req.body.endereco_id));if(!e)throw erroCliente('Endereço inválido.',400);endereco=Object.fromEntries(['logradouro','numero','bairro','cidade','estado','cep','complemento'].map(k=>[k,e[k]]));}
-   const qtd=req.body.qtd||{}, selecionados=req.body.selecionados||[];
-   let itens=[];
-   const prontasAntes=p.itens.filter(i=>(i.tipo||p.tipo)==='np');
-   const pecasAntes=p.itens.filter(i=>(i.tipo||p.tipo)==='personalizada');
-   if(p.tipo!=='personalizada') {
-    if(typeof qtd!=='object'||Array.isArray(qtd))throw erroCliente('Itens inválidos.',400);
-    const entradas=Object.entries(qtd).filter(([,v])=>Number(v)!==0);
-    if(!entradas.length||entradas.length>100||entradas.some(([id,v])=>!/^\d+$/.test(id)||!Number.isSafeInteger(Number(id))||Number(id)<=0||!Number.isInteger(Number(v))||Number(v)<1||Number(v)>99))throw erroCliente('Selecione quantidades válidas.',400);
-    const ids=entradas.map(([id])=>Number(id));
-    const todos=[...new Set([...ids,...prontasAntes.map(i=>Number(i.id))])].sort((a,b)=>a-b);
-    const rows=(await c.query('SELECT id,nome,preco,ativo,estoque,estoque_reservado FROM bonecas_np WHERE id=ANY($1::int[]) ORDER BY id FOR UPDATE',[todos])).rows;
-    itens=entradas.map(([id,v])=>{const b=rows.find(r=>r.id===Number(id)),anterior=prontasAntes.find(i=>Number(i.id)===Number(id));if(!b||(!b.ativo&&(!anterior||Number(v)>Number(anterior.quantidade))))throw erroCliente('Produto indisponível.');const unit=Number(anterior?.preco_unitario??(anterior?Number(anterior.preco)/Number(anterior.quantidade||1):b.preco));return {id:b.id,tipo:'np',nome:anterior?.nome??b.nome,preco:Math.round(unit*Number(v)*100)/100,preco_unitario:unit,quantidade:Number(v),imagem:anterior?.imagem||`/bonecas/${b.id}/imagem`};});
-    const pago=['pago','aprovado'].includes(p.pagamento_status);
-    if(!pago&&!p.estoque_reservado)throw erroCliente('O pedido não possui reserva de estoque válida.');
-    for(const [id,delta] of diferencasEstoque(prontasAntes,itens)) {
-     await c.query("SELECT set_config('malbidoll.movimento_estoque','ajuste_edicao',true),set_config('malbidoll.pedido_estoque',$1,true)",[String(p.id)]);
-     const r=pago?await c.query('UPDATE bonecas_np SET estoque=estoque-$2 WHERE id=$1 AND estoque-$2>=0 RETURNING id',[id,delta]):await c.query('UPDATE bonecas_np SET estoque=estoque-$2,estoque_reservado=estoque_reservado+$2 WHERE id=$1 AND estoque-$2>=0 AND estoque_reservado+$2>=0 RETURNING id',[id,delta]);
-     if(!r.rowCount)throw erroCliente('Estoque insuficiente ou produto removido.');
-    }
-   }
-   if(p.tipo!=='np' && pecasAntes.some(i=>i.grupo_personalizacao)) {
-    itens.push(...pecasAntes); // não colapsar configurações distintas
-   } else if(p.tipo!=='np') {
-    const ids=[...new Set((Array.isArray(selecionados)?selecionados:[selecionados]).map(Number))];
-    if(!ids.length||ids.length>100||ids.some(id=>!Number.isSafeInteger(id)||id<=0))throw erroCliente('Selecione itens válidos.',400);
-    const cores={};for(const id of ids){const v=req.body.cores?.[id];if(v!==undefined)cores[id]=Array.isArray(v)?v:[v];}
-    let pecas;
-    try{pecas=await buscarItens(ids,cores,c);}catch(e){throw erroCliente(e.message,400);}
-    if(pecas.length!==ids.length)throw erroCliente('Um item não está mais disponível.');
-    itens.push(...pecas.map(i=>{const a=pecasAntes.find(x=>Number(x.id)===i.id);return a?{...i,preco:Number(a.preco)}:i;}));
-   }
-   const total=Math.round((itens.reduce((a,i)=>a+i.preco,0)+fretes[frete])*100)/100;
-   if(['pago','aprovado'].includes(p.pagamento_status)&&Math.round(total*100)!==Math.round(Number(p.total)*100))throw erroCliente('Pedido pago: a edição deve manter o valor total. Para alterar o valor, solicite atendimento.');
-   if(p.tipo!=='personalizada') await congelarImagensNP(c,p.id,p.numero,itens,p.tipo);
-   await c.query('UPDATE pedidos SET cliente_nome=$2,endereco=$3,frete=$4,valor_frete=$5,total=$6,itens=$7 WHERE id=$1',[p.id,nome,JSON.stringify(endereco),frete,fretes[frete],total,JSON.stringify(itens)]);
+   if(Object.keys(req.body).some(k=>!['_csrf','endereco_id'].includes(k)))throw erroCliente('Apenas o endereço pode ser alterado.',400);
+   if(req.body.endereco_id==='atual')return;
+   const id=String(req.body.endereco_id||'');
+   if(!/^\d+$/.test(id))throw erroCliente('Endereço inválido.',400);
+   const e=(await c.query('SELECT logradouro,numero,bairro,cidade,estado,cep,complemento FROM usuario_enderecos WHERE id=$1 AND usuario_id=$2',[id,req.usuario.id])).rows[0];
+   if(!e)throw erroCliente('Endereço inválido.',400);
+   if(p.frete_cotacao && cepNormalizado(e.cep)!==cepNormalizado(p.endereco.cep))throw erroCliente('O frete já foi calculado para o CEP original. Cancele e refaça a compra para outro CEP.');
+   await c.query('UPDATE pedidos SET endereco=$2 WHERE id=$1',[p.id,JSON.stringify(e)]);
   });res.redirect(303,'/pedidos/'+encodeURIComponent(req.params.numero));
  }catch(e){if(e.publico)return res.status(e.code).send(e.message);next(e);}
+});
+
+router.get('/pedidos', exigirLogin, async (req, res, next) => {
+  try {
+    const { rows } = await pool.query(`SELECT numero, criado_em, total, tipo, itens, producao_status,
+      etapas_itens, pagamento_ambiente, pagamento_status, stripe_expira_em
+      FROM pedidos WHERE usuario_id=$1 ORDER BY criado_em DESC, id DESC`, [req.usuario.id]);
+    res.render('user/meusPedidos', { pedidos: rows.map(resumirPedido), moeda });
+  } catch (erro) {
+    next(erro);
+  }
 });
 
 router.get("/pedidos/:numero", exigirLogin, async (req, res, next) => {
@@ -345,88 +386,59 @@ router.get("/pedidos/:numero", exigirLogin, async (req, res, next) => {
     )).rows[0];
     if (!pedido) return res.sendStatus(404);
     const solicitacao = (await pool.query('SELECT motivo, detalhes, status, criado_em FROM solicitacoes_reembolso WHERE pedido_id=$1 AND usuario_id=$2 AND status<>\'cancelado\'', [pedido.id, req.usuario.id])).rows[0] || null;
-    const chatReembolso = (await pool.query(`
-      SELECT a.id FROM atendimentos a
-      LEFT JOIN solicitacoes_reembolso r ON r.id=a.reembolso_id
-      WHERE a.pedido_id=$1 AND a.usuario_id=$2 AND a.tipo='reembolso'
-        AND NOT a.oculto_cliente AND ((a.reembolso_id IS NULL AND a.status<>'resolvido') OR r.status='pendente')
-      ORDER BY a.id DESC LIMIT 1
-    `, [pedido.id, req.usuario.id])).rows[0] || null;
-    res.render("user/detalhesPedido", { pedido: apresentarPedido(pedido), rotulos, moeda, podeEditar: podeEditarPedido(pedido) && pedido.pagamento_ambiente===ambiente() && !solicitacao && !chatReembolso, solicitacao, chatReembolso, reembolsoMensagem: req.query.reembolso === 'enviado' });
+    res.render("user/detalhesPedido", { pedido: apresentarPedido(pedido), rotulos, moeda, rotuloAcompanhamento, podeEditar: podeEditarPedido(pedido) && (pedido.pagamento_ambiente==='simulado'||(pedido.pagamento_ambiente==='teste'&&pedido.stripe_expira_em)) && !solicitacao, podeCancelar: podeCancelarPedido(pedido) && !['aprovado','processando','falha','concluido'].includes(solicitacao?.status), solicitacao, reembolsoMensagem: req.query.reembolso === 'enviado' });
   } catch (erro) { next(erro); }
 });
 
-router.get('/pedidos/:numero/reembolso', exigirLogin, async (req, res, next) => {
+const motivosReembolso = ['Arrependimento da compra','Produto com defeito','Produto danificado','Produto diferente do pedido','Item faltante','Problema na entrega','Outro motivo'];
+function podeSolicitarReembolso(p) {
+  return (p.pagamento_ambiente==='simulado'||(p.pagamento_ambiente==='teste'&&p.stripe_expira_em)) && ['pago','aprovado'].includes(p.pagamento_status) && p.producao_status!=='cancelado' && !podeCancelarPedido(p);
+}
+router.get('/pedidos/:numero/reembolso', exigirLogin, async (req,res,next)=>{
   try {
-    const pedido = (await pool.query(
-      'SELECT * FROM pedidos WHERE numero=$1 AND usuario_id=$2',
-      [req.params.numero, req.usuario.id]
-    )).rows[0];
-    if (!pedido) return res.sendStatus(404);
-    const solicitacao = (await pool.query(
-      'SELECT * FROM solicitacoes_reembolso WHERE pedido_id=$1 AND usuario_id=$2',
-      [pedido.id, req.usuario.id]
-    )).rows[0] || null;
-    res.render('user/reembolso', { pedido, solicitacao, moeda });
-  } catch (erro) { next(erro); }
+    const pedido=await pedidoDoCliente(req);
+    if(!pedido)return res.sendStatus(404);
+    const solicitacao=(await pool.query("SELECT id FROM solicitacoes_reembolso WHERE pedido_id=$1 AND usuario_id=$2 AND status<>'cancelado'",[pedido.id,req.usuario.id])).rows[0];
+    if(solicitacao || !podeSolicitarReembolso(pedido))return res.redirect(303,'/pedidos/'+encodeURIComponent(pedido.numero));
+    res.render('user/reembolso',{pedido,motivos:motivosReembolso,moeda});
+  }catch(e){next(e);}
 });
-
-router.post('/pedidos/:numero/reembolso', exigirLogin, csrf, async (req, res, next) => {
-  const client = await pool.connect();
+router.post('/pedidos/:numero/reembolso', exigirLogin, csrf, async (req,res,next)=>{
   try {
-    await client.query('BEGIN');
-    const { rows: [pedido] } = await client.query(
-      'SELECT * FROM pedidos WHERE numero=$1 AND usuario_id=$2 FOR UPDATE',
-      [req.params.numero, req.usuario.id]
-    );
-    if (!pedido) {
-      await client.query('ROLLBACK');
-      return res.sendStatus(404);
-    }
-    await client.query('SELECT id FROM usuarios WHERE id=$1 FOR UPDATE', [req.usuario.id]);
-    const { rows: [ativo] } = await client.query("SELECT * FROM atendimentos WHERE usuario_id=$1 AND status<>'resolvido' FOR UPDATE", [req.usuario.id]);
-    const { rows: [solicitacao] } = await client.query("SELECT id FROM solicitacoes_reembolso WHERE pedido_id=$1 AND usuario_id=$2 AND status<>'cancelado'", [pedido.id, req.usuario.id]);
-    let chat;
-    if (solicitacao) {
-      ({ rows: [chat] } = await client.query('SELECT id FROM atendimentos WHERE reembolso_id=$1 ORDER BY id DESC LIMIT 1', [solicitacao.id]));
-    }
-    if (!chat && ativo) {
-      if (ativo.tipo === 'reembolso' && String(ativo.pedido_id) !== String(pedido.id)) {
-        await client.query('ROLLBACK');
-        return res.redirect('/pedidos/' + encodeURIComponent(pedido.numero) + '?abrir_atendimento=1&atendimento_id=' + ativo.id + '&atendimento_conflito=1');
-      }
-      chat = ativo;
-    }
-    if (!chat || (ativo && String(chat.id) === String(ativo.id) && ativo.tipo !== 'reembolso')) {
-      if (pedido.pagamento_ambiente !== 'simulado' || !['pago', 'aprovado'].includes(pedido.pagamento_status) || pedido.producao_status === 'cancelado') {
-        await client.query('ROLLBACK');
-        return res.sendStatus(409);
-      }
-      if (chat) {
-        await client.query("UPDATE atendimentos SET assunto=$2,pedido_id=$3,tipo='reembolso',reembolso_id=$4,etapa='triagem',atualizado_em=now() WHERE id=$1", [chat.id, 'Reembolso · Pedido #' + pedido.numero, pedido.id, solicitacao?.id || null]);
-      } else {
-        ({ rows: [chat] } = await client.query(`INSERT INTO atendimentos (usuario_id, assunto, pedido_id, tipo, reembolso_id, etapa) VALUES ($1,$2,$3,'reembolso',$4,'triagem') RETURNING id`, [req.usuario.id, 'Reembolso · Pedido #' + pedido.numero, pedido.id, solicitacao?.id || null]));
-      }
-      await client.query('INSERT INTO atendimento_mensagens (atendimento_id, autor_id, mensagem) VALUES ($1,NULL,$2)', [chat.id, 'Olá! Vamos ajudar com o reembolso do pedido #' + pedido.numero + '. Escolha uma das opções para continuar.']);
-    }
-    await client.query('COMMIT');
-    res.redirect('/pedidos/' + encodeURIComponent(pedido.numero) + '?abrir_atendimento=1&atendimento_id=' + chat.id);
-  } catch (error) {
-    await client.query('ROLLBACK');
-    next(error);
-  } finally {
-    client.release();
-  }
+    const motivo=typeof req.body?.motivo==='string'?req.body.motivo.trim():'';
+    const detalhes=typeof req.body?.detalhes==='string'?req.body.detalhes.trim():'';
+    if(!motivosReembolso.includes(motivo)||!detalhes||detalhes.length>3000)throw erroCliente('Informe um motivo válido e uma descrição de até 3000 caracteres.',400);
+    await transacao(async c=>{
+      const pedido=(await c.query('SELECT * FROM pedidos WHERE numero=$1 AND usuario_id=$2 FOR UPDATE',[req.params.numero,req.usuario.id])).rows[0];
+      if(!pedido)throw erroCliente('Pedido não encontrado.',404);
+      if(!podeSolicitarReembolso(pedido))throw erroCliente('O pedido não está disponível para reembolso.');
+      const anterior=(await c.query('SELECT id,status FROM solicitacoes_reembolso WHERE pedido_id=$1 FOR UPDATE',[pedido.id])).rows[0];
+      if(anterior && anterior.status!=='cancelado')throw erroCliente('Já existe uma solicitação para este pedido.');
+      const s=(await c.query(`INSERT INTO solicitacoes_reembolso(pedido_id,usuario_id,motivo,detalhes,status) VALUES($1,$2,$3,$4,'pendente') ON CONFLICT(pedido_id) DO UPDATE SET motivo=EXCLUDED.motivo,detalhes=EXCLUDED.detalhes,status='pendente',criado_em=now(),analisado_em=NULL,stripe_refund_id=NULL,stripe_admin_id=NULL WHERE solicitacoes_reembolso.status='cancelado' RETURNING id`,[pedido.id,req.usuario.id,motivo,detalhes])).rows[0];
+      if(!s)throw erroCliente('Já existe uma solicitação para este pedido.');
+      await mensagemReembolso(c,s.id,'Recebemos sua solicitação de reembolso. Nossa equipe analisará o pedido. Responda a este e-mail caso precise enviar fotografias ou informações adicionais.');
+    });
+    res.redirect(303,'/pedidos/'+encodeURIComponent(req.params.numero)+'?reembolso=enviado');
+  }catch(e){if(e.publico)return res.status(e.code).send(e.message);next(e);}
 });
-
+router.post('/pedidos/:numero/reembolso/cancelar', exigirLogin, csrf, async (req,res,next)=>{
+  try {
+    await transacao(async c=>{
+      const p=(await c.query('SELECT id,producao_status FROM pedidos WHERE numero=$1 AND usuario_id=$2 FOR UPDATE',[req.params.numero,req.usuario.id])).rows[0];
+      if(!p)throw erroCliente('Pedido não encontrado.',404);
+      if(p.producao_status==='cancelado')throw erroCliente('O pedido está cancelado.');
+      const s=(await c.query("UPDATE solicitacoes_reembolso SET status='cancelado',analisado_em=now() WHERE pedido_id=$1 AND usuario_id=$2 AND status='pendente' RETURNING id",[p.id,req.usuario.id])).rows[0];
+      if(!s)throw erroCliente('A solicitação não pode mais ser cancelada.');
+      await mensagemReembolso(c,s.id,'Sua solicitação de reembolso foi cancelada.');
+    });
+    res.redirect(303,'/pedidos/'+encodeURIComponent(req.params.numero));
+  }catch(e){if(e.publico)return res.status(e.code).send(e.message);next(e);}
+});
 router.post('/pedidos/:numero/entregue', exigirLogin, csrf, async (req, res, next) => {
   try {
-    const resultado = await pool.query(`UPDATE pedidos
-      SET producao_status = 'entregue', etapa_producao = CASE WHEN tipo='personalizada' THEN 5 ELSE 4 END, entregue_em = NOW(), entrega_confirmada_por = 'cliente'
-      WHERE numero = $1 AND usuario_id = $2 AND producao_status = 'enviado'
-      RETURNING numero`, [req.params.numero, req.usuario.id]);
-    if (!resultado.rowCount) return res.status(409).send('Pedido não encontrado ou ainda não enviado.');
-    res.redirect('/pedidos/' + encodeURIComponent(resultado.rows[0].numero));
+    const pedido = await transacao(c => confirmarEntrega(c, { numero: req.params.numero, usuarioId: req.usuario.id, origem: 'cliente' }));
+    if (!pedido) return res.sendStatus(409);
+    res.redirect(303, '/pedidos/' + encodeURIComponent(pedido.numero));
   } catch (erro) { next(erro); }
 });
 

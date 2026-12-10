@@ -1,0 +1,120 @@
+body:has(> .malbi-rodape) {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+body:has(> .malbi-rodape) > .cabecalho {
+  flex-shrink: 0;
+}
+body:has(> .malbi-rodape) > main {
+  flex: 1 0 auto;
+  width: 100%;
+}
+body:has(> .malbi-rodape) > .checkout-main:has(.checkout-centro) {
+  min-height: 0;
+}
+.malbi-rodape {
+  position: static;
+  flex: 0 0 auto;
+  width: 100%;
+  margin-top: auto;
+  background: #3a6057;
+  color: #fff;
+  padding: 40px max(5%, 24px) 22px;
+  font-family: Nunito, sans-serif;
+  line-height: 1.55;
+  box-sizing: border-box;
+}
+.rodape-colunas {
+  max-width: 1240px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: 36px;
+}
+.rodape-marca, .rodape-coluna {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 9px;
+  min-width: 0;
+}
+.malbi-rodape .rodape-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font: 600 30px Fredoka, sans-serif;
+  text-decoration: none;
+}
+.rodape-logo img {
+  width: 43px;
+  height: 48px;
+  object-fit: contain;
+}
+.rodape-marca p {
+  margin: 0;
+  max-width: 32ch;
+}
+.rodape-coluna h2 {
+  margin: 4px 0 8px;
+  font: 500 21px Fredoka, sans-serif;
+  color: inherit;
+}
+.malbi-rodape a, .malbi-rodape button {
+  color: inherit;
+  background: none;
+  border: 0;
+  text-align: left;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+  text-decoration: none;
+}
+.malbi-rodape a:hover, .malbi-rodape button:hover {
+  text-decoration: underline;
+}
+.malbi-rodape :is(a, button):focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 4px;
+  border-radius: 2px;
+}
+.rodape-coluna span {
+  overflow-wrap: anywhere;
+}
+.rodape-coluna small {
+  font-size: 12px;
+  opacity: .85;
+}
+.rodape-final {
+  max-width: 1240px;
+  margin: 30px auto 0;
+  padding: 18px 70px 0 0;
+  border-top: 1px solid #ffffff40;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 24px;
+  font-size: 13px;
+}
+html[data-tema="escuro"] .malbi-rodape {
+  background: #30213e;
+  color: #f3eefe;
+}
+@media (max-width: 800px) {
+  .rodape-colunas {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 26px;
+  }
+  .rodape-marca {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 520px) {
+  .rodape-colunas {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .malbi-rodape {
+    padding: 28px 24px 22px;
+  }
+}

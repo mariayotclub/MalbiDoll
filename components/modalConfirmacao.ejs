@@ -44,15 +44,39 @@
     <p>Atualize as informações da sua conta.</p>
     <form method="post" action="/perfil/dados" class="confirmacao-form">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-      <label for="modalPerfilNome">Nome</label>
-      <input id="modalPerfilNome" name="nome" minlength="2" maxlength="100" value="<%= usuario.nome %>" required>
+      <label for="modalPerfilNome">Nome completo</label>
+      <input id="modalPerfilNome" name="nome_completo" minlength="3" maxlength="100" autocomplete="name" value="<%= usuario.nome_completo || '' %>" required>
+      <label for="modalPerfilExibicao">Nome de exibição</label>
+      <input id="modalPerfilExibicao" name="nome" minlength="2" maxlength="100" value="<%= usuario.nome %>" required>
       <label for="modalPerfilApelido">Nome de usuário</label>
       <input id="modalPerfilApelido" name="apelido" maxlength="40" value="<%= usuario.apelido || '' %>">
       <label for="modalPerfilEmail">E-mail</label>
       <input id="modalPerfilEmail" type="email" name="email" maxlength="255" value="<%= usuario.email %>" required>
+      <label for="modalPerfilSenhaAtual">Senha atual</label>
+      <input id="modalPerfilSenhaAtual" type="password" name="senha_atual" autocomplete="current-password" maxlength="128" required>
+      <p class="confirmacao-erro" role="alert" hidden></p>
       <div class="confirmacao-acoes">
         <button type="button" class="confirmacao-cancelar" data-fechar-modal-perfil>Cancelar</button>
         <button type="submit" class="confirmacao-salvar">Salvar dados</button>
+      </div>
+    </form>
+  </section>
+</div>
+<div id="modalEditarNomeCompleto" class="confirmacao-fundo" hidden>
+  <section class="confirmacao-caixa" role="dialog" aria-modal="true" aria-labelledby="tituloEditarNomeCompleto">
+    <div class="confirmacao-icone" aria-hidden="true"><i data-lucide="user-round"></i></div>
+    <h2 id="tituloEditarNomeCompleto">Nome completo</h2>
+    <p>Informe seu nome e sobrenome para utilizar nas compras.</p>
+    <form method="post" action="/perfil/nome-completo" class="confirmacao-form">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <label for="modalNomeCompleto">Nome completo</label>
+      <input id="modalNomeCompleto" name="nome_completo" minlength="3" maxlength="100" autocomplete="name" value="<%= usuario.nome_completo || '' %>" required>
+      <label for="modalNomeCompletoSenha">Senha atual</label>
+      <input id="modalNomeCompletoSenha" type="password" name="senha_atual" autocomplete="current-password" maxlength="128" required>
+      <p class="confirmacao-erro" role="alert" hidden></p>
+      <div class="confirmacao-acoes">
+        <button type="button" class="confirmacao-cancelar" data-fechar-modal-perfil>Cancelar</button>
+        <button type="submit" class="confirmacao-salvar">Salvar nome</button>
       </div>
     </form>
   </section>
@@ -103,23 +127,11 @@
     </form>
   </section>
 </div>
-<% } else if (typeof tipo !== 'undefined' && tipo === 'atendimento') { %>
-  <div id="modalConfirmarAtendimento" class="confirmacao-fundo" hidden>
-    <section class="confirmacao-caixa" role="dialog" aria-modal="true" aria-labelledby="tituloConfirmarAtendimento" aria-describedby="descricaoConfirmarAtendimento">
-      <div class="confirmacao-icone" aria-hidden="true"><i data-lucide="trash-2"></i></div>
-      <h2 id="tituloConfirmarAtendimento">Excluir atendimento?</h2>
-      <p id="descricaoConfirmarAtendimento"></p>
-      <div class="confirmacao-acoes">
-        <button type="button" class="confirmacao-cancelar" id="voltarConfirmarAtendimento">Voltar</button>
-        <button type="button" class="confirmacao-excluir" id="aceitarConfirmarAtendimento">Excluir</button>
-      </div>
-    </section>
-  </div>
 <% } else if (typeof tipo !== 'undefined' && tipo === 'reembolso') { %>
   <div id="modalReembolso" class="confirmacao-fundo" hidden>
     <section class="confirmacao-caixa" role="dialog" aria-modal="true" aria-labelledby="tituloReembolso">
       <h2 id="tituloReembolso">Solicitar reembolso?</h2>
-      <p>Você será direcionado ao atendimento para continuar a solicitação.</p>
+      <p>Você poderá informar o motivo da solicitação. Nossa equipe continuará o contato por e-mail.</p>
       <div class="confirmacao-acoes">
         <button type="button" class="confirmacao-cancelar" id="fecharReembolso">Voltar</button>
         <a class="confirmacao-salvar" href="/pedidos/<%= encodeURIComponent(pedido.numero) %>/reembolso">Continuar</a>

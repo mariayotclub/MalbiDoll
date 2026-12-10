@@ -1,0 +1,34 @@
+<div class="avaliacao-acoes-proprias">
+  <button type="button" class="avaliacao-editar" data-editar-avaliacao="<%= avaliacao.id %>">Editar avaliação</button>
+  <form method="post" action="/avaliacoes/<%= avaliacao.id %>/excluir" data-confirmacao="Sua avaliação será excluída permanentemente. Deseja continuar?" data-confirmacao-titulo="Excluir avaliação?" data-confirmacao-acao="Excluir" data-confirmacao-perigo="true">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <input type="hidden" name="origem" value="<%= origem %>">
+    <button type="submit" class="avaliacao-excluir">Excluir avaliação</button>
+  </form>
+</div>
+<dialog id="editar-avaliacao-<%= avaliacao.id %>" class="avaliacao-dialogo" aria-labelledby="titulo-editar-avaliacao-<%= avaliacao.id %>">
+  <form class="form-avaliacao avaliacao-form-edicao" method="post" action="/avaliacoes/<%= avaliacao.id %>/editar" enctype="multipart/form-data">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <input type="hidden" name="origem" value="<%= origem %>">
+    <h2 id="titulo-editar-avaliacao-<%= avaliacao.id %>">Editar avaliação</h2>
+    <fieldset class="campo-estrelas">
+      <legend>Sua nota (0 a 5 estrelas)</legend>
+      <div class="estrelas-escolha">
+        <% for (let nota = 0; nota <= 5; nota++) { %>
+          <label><input type="radio" name="estrelas" value="<%= nota %>" <%= nota === Number(avaliacao.estrelas) ? 'checked' : '' %> required><span><%= nota %> ★</span></label>
+        <% } %>
+      </div>
+    </fieldset>
+    <label>Comentário<textarea name="comentario" maxlength="2000" rows="5" required><%= avaliacao.comentario %></textarea></label>
+    <% if (avaliacao.tem_foto) { %>
+      <img class="foto-avaliacao" src="/avaliacoes/<%= avaliacao.id %>/foto" alt="Foto atual da avaliação">
+      <label class="avaliacao-remover-foto"><input type="checkbox" name="remover_foto" value="1"> Remover foto atual</label>
+    <% } %>
+    <label><%= avaliacao.tem_foto ? 'Substituir foto (opcional)' : 'Adicionar foto (opcional)' %><input type="file" name="foto" accept="image/png,image/jpeg,image/webp,image/gif"></label>
+    <small>PNG, JPG, WebP ou GIF, até 3 MB.</small>
+    <div class="confirmacao-acoes">
+      <button type="button" class="confirmacao-cancelar" data-cancelar-edicao-avaliacao>Cancelar</button>
+      <button type="submit" class="confirmacao-salvar">Salvar alterações</button>
+    </div>
+  </form>
+</dialog>

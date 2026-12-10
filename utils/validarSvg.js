@@ -1,6 +1,7 @@
 
 import { JSDOM } from "jsdom";
 import createDOMPurify from "dompurify";
+import { nomeCilios } from "../public/scripts/ciliosSVG.js";
 
 const janela = new JSDOM("").window;
 const purify = createDOMPurify(janela);
@@ -49,7 +50,7 @@ function converterEstilos(elemento) {
 
         if (!propriedadesPermitidas.has(nome)) continue;
 
-        // Impede URLs, funções CSS e valores perigosos.
+
         if (
             !/^[#a-zA-Z0-9.,%\s+-]+$/.test(valor) ||
             /!important/i.test(valor)
@@ -64,7 +65,7 @@ function converterEstilos(elemento) {
 }
 
 export function validarSvg(conteudo) {
-    // 1. Verifica o conteúdo recebido.
+
     if (
         typeof conteudo !== "string" ||
         !conteudo.trim()
@@ -72,7 +73,7 @@ export function validarSvg(conteudo) {
         throw new Error("Arquivo SVG vazio.");
     }
 
-    // 2. Limite de tamanho: 2 MB.
+
     if (
         Buffer.byteLength(conteudo, "utf8") >
         2 * 1024 * 1024
@@ -80,7 +81,7 @@ export function validarSvg(conteudo) {
         throw new Error("O SVG ultrapassa 2 MB.");
     }
 
-    // 3. Interpreta o SVG como XML.
+
     const parser = new janela.DOMParser();
 
     const documento = parser.parseFromString(
@@ -99,7 +100,7 @@ export function validarSvg(conteudo) {
         throw new Error("Arquivo SVG inválido.");
     }
 
-    // 4. Remove elementos específicos do Inkscape.
+
     for (const elemento of [
         ...raiz.querySelectorAll("*")
     ]) {
@@ -108,12 +109,14 @@ export function validarSvg(conteudo) {
         }
     }
 
-    // 5. Remove atributos específicos do editor
-    // e converte estilos CSS em atributos SVG.
+
     for (const elemento of [
         raiz,
         ...raiz.querySelectorAll("*")
     ]) {
+        if (nomeCilios(elemento.getAttributeNS("http://www.inkscape.org/namespaces/inkscape", "label"))) {
+            elemento.setAttribute("data-parte", "cilios");
+        }
         for (const atributo of [...elemento.attributes]) {
             if (namespacesEditor.has(atributo.namespaceURI)) {
                 elemento.removeAttributeNode(atributo);
@@ -126,8 +129,7 @@ export function validarSvg(conteudo) {
     raiz.removeAttribute("xmlns:inkscape");
     raiz.removeAttribute("xmlns:sodipodi");
 
-    // 6. Sanitiza diretamente o elemento SVG.
-    // IN_PLACE evita transformar o SVG em HTML.
+
     const svg = purify.sanitize(raiz, {
         IN_PLACE: true,
 
@@ -153,7 +155,7 @@ export function validarSvg(conteudo) {
         ADD_DATA_URI_TAGS: ["image"]
     });
 
-    // 7. Confirma que a raiz foi preservada.
+
     if (
         !svg ||
         svg.localName !== "svg" ||
@@ -164,7 +166,7 @@ export function validarSvg(conteudo) {
         );
     }
 
-    // 8. Faz uma verificação adicional dos atributos.
+
     for (const elemento of [
         svg,
         ...svg.querySelectorAll("*")
@@ -173,7 +175,7 @@ export function validarSvg(conteudo) {
             const nome = atributo.name.toLowerCase();
             const valor = atributo.value.trim();
 
-            // Remove eventos e referências CSS perigosas.
+
             if (
                 nome.startsWith("on") ||
                 nome === "style" ||
@@ -184,8 +186,7 @@ export function validarSvg(conteudo) {
                 continue;
             }
 
-            // Permite apenas referências internas ou
-            // imagens PNG incorporadas.
+
             if (
                 nome === "href" ||
                 nome === "xlink:href"
@@ -209,18 +210,18 @@ export function validarSvg(conteudo) {
         }
     }
 
-    // 9. Verifica se há paths.
+
     if (!svg.querySelector("path")) {
         throw new Error(
             "O SVG não contém nenhum path."
         );
     }
 
-    // 10. Serializa o SVG sanitizado.
+
     const resultado = new janela.XMLSerializer()
         .serializeToString(svg);
 
-    // 11. Confere se o XML final continua válido.
+
     const verificacao = parser.parseFromString(
         resultado,
         "image/svg+xml"
@@ -236,6 +237,6 @@ export function validarSvg(conteudo) {
         );
     }
 
-    // 12. Retorna o SVG pronto para armazenamento.
+
     return resultado;
 }

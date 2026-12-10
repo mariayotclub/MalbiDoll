@@ -1,7 +1,7 @@
 import db from '../config/database.js';
 import { escolherPaletaCorpo, validarPaletaSvg } from '../utils/paletaCorpos.js';
 
-// O registro da categoria é a fonte única da paleta e serializa as alterações.
+
 async function salvarItem(dados, id, salvar) {
   const cliente = await db.connect();
   try {
@@ -32,7 +32,7 @@ async function salvarItem(dados, id, salvar) {
           [JSON.stringify(paleta), corpo.id]);
       }
     }
-    // Corpos usam a paleta da categoria, nunca uma cópia que possa divergir.
+
     const resultado = await salvar(cliente, ehCorpo ? [] : paleta);
     await cliente.query('COMMIT');
     return resultado;

@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <%- include('../../components/lojaHead') %>
+    <link rel="stylesheet" href="/styles/meusPedidos.css">
+    <title>Meus pedidos | Malbi Doll</title>
+  </head>
+  <body>
+    <%- include('../../components/cabecalho') %>
+    <main class="historico-pedidos">
+      <header class="historico-cabecalho">
+        <h1>Meus pedidos</h1>
+        <p>Acompanhe suas compras e consulte seu histórico de pedidos.</p>
+        <span class="historico-contagem"><%= pedidos.length %> <%= pedidos.length === 1 ? 'pedido' : 'pedidos' %></span>
+      </header>
+      <% if (!pedidos.length) { %>
+        <section class="historico-vazio">
+          <i data-lucide="package" aria-hidden="true"></i>
+          <h2>Você ainda não fez nenhum pedido.</h2>
+          <p>Explore nossas bonecas ou crie sua própria personalização.</p>
+          <a class="historico-botao" href="/bonecas">Ver bonecas</a>
+        </section>
+      <% } else { %>
+        <div class="historico-lista">
+          <% for (const pedido of pedidos) { %>
+            <article class="historico-card">
+              <header class="historico-resumo">
+                <div>
+                  <h2>Pedido <%= pedido.numero %></h2>
+                  <time datetime="<%= new Date(pedido.criado_em).toISOString() %>"><%= new Date(pedido.criado_em).toLocaleDateString('pt-BR') %></time>
+                </div>
+                <span class="historico-status"><%= pedido.status %></span>
+              </header>
+              <div class="historico-corpo">
+                <div class="historico-produtos">
+                  <p><%= pedido.quantidade %> <%= pedido.quantidade === 1 ? 'item' : 'itens' %></p>
+                  <ul class="historico-miniaturas" aria-label="Itens do pedido">
+                    <% for (const item of pedido.miniaturas) { %>
+                      <li class="historico-miniatura">
+                        <% if (item.imagem) { %>
+                          <img src="<%= item.imagem %>" alt="<%= item.nome %>" loading="lazy">
+                        <% } else { %>
+                          <span class="historico-sem-imagem">Sem imagem</span>
+                        <% } %>
+                        <span class="historico-item-nome" title="<%= item.nome %>"><%= item.nome %><%= item.quantidade > 1 ? ' ×' + item.quantidade : '' %></span>
+                      </li>
+                    <% } %>
+                    <% if (pedido.itensRestantes) { %>
+                      <li class="historico-mais">+<%= pedido.itensRestantes %><small>mais</small></li>
+                    <% } %>
+                  </ul>
+                </div>
+                <div class="historico-acoes">
+                  <span>Total do pedido</span>
+                  <strong><%= moeda(pedido.total) %></strong>
+                  <a class="historico-botao" href="/pedidos/<%= encodeURIComponent(pedido.numero) %>" aria-label="Detalhes do pedido <%= pedido.numero %>">Detalhes do pedido</a>
+                </div>
+              </div>
+            </article>
+          <% } %>
+        </div>
+      <% } %>
+    </main>
+    <%- include('../../components/rodape') %>
+  </body>
+</html>

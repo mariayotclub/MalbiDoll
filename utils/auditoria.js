@@ -1,6 +1,6 @@
 import pool from '../config/database.js';
 
-// Um erro no histórico não deve desfazer a operação principal já concluída.
+
 export async function registrarAuditoria(administradorId, acao, entidade, entidadeId, descricao) {
   try {
     await pool.query(
@@ -10,6 +10,6 @@ export async function registrarAuditoria(administradorId, acao, entidade, entida
       [administradorId, acao, entidade, entidadeId, descricao.slice(0, 250)]
     );
   } catch (erro) {
-    console.error('Não foi possível registrar a atividade administrativa:', erro);
+    console.error(erro);
   }
 }

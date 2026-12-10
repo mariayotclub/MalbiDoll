@@ -26,24 +26,25 @@
           <strong><%= resumo.media %> ★</strong>
         </div>
       </div>
-      <form method="get" class="aval-filtros">
-        <input name="busca" value="<%= busca %>" placeholder="Pesquisar produto, cliente ou comentário" aria-label="Pesquisar">
-        <select name="nota" aria-label="Nota">
-          <option value="">Todas as notas</option><% for(let n=5;n>=0;n--){ %><option value="<%= n %>" <%= String(nota)===String(n)?'selected':'' %>><%= n %> estrelas</option><% } %></select>
-        <select name="status" aria-label="Resposta">
+      <form method="get" class="admin-filtros">
+        <label>Pesquisa<input type="search" name="busca" value="<%= busca %>" placeholder="Pesquisar produto, cliente ou comentário" aria-label="Pesquisar"></label>
+        <label>Nota<select name="nota" aria-label="Nota">
+          <option value="">Todas as notas</option><% for(let n=5;n>=0;n--){ %><option value="<%= n %>" <%= String(nota)===String(n)?'selected':'' %>><%= n %> estrelas</option><% } %></select></label>
+        <label>Resposta<select name="status" aria-label="Resposta">
           <option value="todas">Todas</option>
           <option value="pendentes" <%= status==='pendentes'?'selected':'' %>>Sem resposta</option>
           <option value="respondidas" <%= status==='respondidas'?'selected':'' %>>Respondidas</option>
-        </select>
-        <select name="ordem" aria-label="Ordenação">
+        </select></label>
+        <label>Ordenação<select name="ordem" aria-label="Ordenação">
           <option value="recentes">Mais recentes</option>
           <option value="antigas" <%= ordem==='antigas'?'selected':'' %>>Mais antigas</option>
           <option value="menores" <%= ordem==='menores'?'selected':'' %>>Menores notas</option>
-        </select>
-        <button>Filtrar</button>
+        </select></label>
+        <button type="submit">Filtrar</button>
+        <a class="admin-limpar" href="/admin/avaliacoes">Limpar filtros</a>
       </form>
       <div class="clientes-tabela">
-        <table>
+        <table data-filtro-proprio>
           <thead>
             <tr>
               <th>Produto</th>
@@ -58,8 +59,8 @@
           </thead>
           <tbody><% avaliacoes.forEach(a=>{ %><tr>
                 <td>
-                  <a class="aval-produto" href="/bonecas/<%= a.boneca_id %>#avaliacoes">
-                  <img src="/bonecas/<%= a.boneca_id %>/imagem" alt=""><%= a.produto %></a>
+                  <% if(a.boneca_id) { %><a class="aval-produto" href="/bonecas/<%= a.boneca_id %>#avaliacoes">
+                  <img src="/bonecas/<%= a.boneca_id %>/imagem" alt=""><%= a.produto %></a><% } else { %><%= a.produto %><% } %>
                 </td>
                 <td><%= a.cliente %></td>
                 <td class="aval-estrelas"><%= '★'.repeat(a.estrelas) %><%= '☆'.repeat(5-a.estrelas) %></td>
@@ -75,5 +76,5 @@
         </table>
       </div>
     </main>
-    </div><% avaliacoes.forEach(a=>{ %><%- include('../../components/modalAdmin',{id:'aval-'+a.id,titulo:'Avaliação de '+a.cliente,conteudo:include('../../components/formAvaliacaoAdmin',{a})}) %><% }) %><script>document.querySelectorAll('.aval-abrir').forEach(b=>b.addEventListener('click',()=>document.getElementById('aval-'+b.dataset.id).showModal()));</script></body>
+    </div><% avaliacoes.forEach(a=>{ %><%- include('../../components/modalAdmin',{id:'aval-'+a.id,titulo:'Avaliação de '+a.cliente,conteudo:include('../../components/formAvaliacaoAdmin',{a})}) %><% }) %><script>document.addEventListener('click',e=>{const b=e.target.closest('.aval-abrir');if(b)document.getElementById('aval-'+b.dataset.id).showModal();});</script></body>
 </html>
